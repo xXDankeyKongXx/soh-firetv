@@ -9,6 +9,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/randomizer/draw.h"
 #include "soh/ResourceManagerHelpers.h"
+#include "soh/Enhancements/coop/CouchCoop.h"
 
 #include <stdlib.h>
 
@@ -1075,6 +1076,17 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
         sTemp = CVarGetColor24(CVAR_COSMETIC("Link.ZoraTunic.Value"), sTunicColors[PLAYER_TUNIC_ZORA]);
         color = &sTemp;
     }
+
+    // #region SOH [Couch co-op] each player's own tunic and hair color
+    Color_RGB8 coopColor;
+    if (CouchCoop_GetTunicColor(data, tunic, &coopColor)) {
+        sTemp = coopColor;
+        color = &sTemp;
+    }
+    if (CouchCoop_GetHairColor(data, &coopColor)) {
+        gDPSetGrayscaleColor(POLY_OPA_DISP++, coopColor.r, coopColor.g, coopColor.b, 255);
+    }
+    // #endregion
 
     gDPSetEnvColor(POLY_OPA_DISP++, color->r, color->g, color->b, 0);
 

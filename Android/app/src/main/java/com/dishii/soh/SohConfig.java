@@ -142,6 +142,53 @@ final class SohConfig {
         }
     }
 
+    /**
+     * Reads a game CVar by its dotted name (e.g. "gCoop.P2.Name"). The game stores CVars nested at
+     * every dot: CVars → gCoop → P2 → Name.
+     */
+    @SuppressWarnings("unchecked")
+    static Object getCVar(String dotted) {
+        try {
+            Object node = readConfig().get("CVars");
+            for (String part : dotted.split("\\.")) {
+                if (!(node instanceof Map)) return null;
+                node = ((Map<String, Object>) node).get(part);
+            }
+            return node == NULL ? null : node;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    static int getCVarInt(String dotted, int fallback) {
+        Object v = getCVar(dotted);
+        return v instanceof Num ? ((Num) v).intValue() : fallback;
+    }
+
+    static String getCVarString(String dotted, String fallback) {
+        Object v = getCVar(dotted);
+        return v instanceof String ? (String) v : fallback;
+    }
+
+    /** Writes game CVars by dotted name. Values: Integer or String. */
+    static void setCVars(Map<String, Object> values) throws IOException {
+        Map<String, Object> root = readConfig();
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+            String[] parts = e.getKey().split("\\.");
+            Map<String, Object> node = child(root, "CVars");
+            for (int i = 0; i < parts.length - 1; i++) node = child(node, parts[i]);
+            Object v = e.getValue();
+            node.put(parts[parts.length - 1], v instanceof Integer ? new Num((Integer) v) : v);
+        }
+        writeConfig(root);
+    }
+
+    static void setCVar(String dotted, Object value) throws IOException {
+        Map<String, Object> one = new LinkedHashMap<>();
+        one.put(dotted, value);
+        setCVars(one);
+    }
+
     static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }

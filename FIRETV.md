@@ -50,11 +50,30 @@ columns in one continuous grid. Before, a controller couldn't get from one panel
 | Back out (closes the menu when there's nothing to back out of) | B | Back |
 | Next or previous top tab | RB / LB | Play/Pause (next) |
 | Next or previous sidebar section | RT / LT | Fast-forward / Rewind |
-| Adjust a slider | Select it with A, then D-pad left or right | Same, with Select |
+| Adjust a slider | D-pad left or right while it's highlighted | D-pad left or right |
+
+The highlighted item has a thick gold outline so it's easy to find from the couch.
 
 A hint bar at the bottom of the menu shows these buttons. The game ignores controller input while the menu is open.
 The remote and a Bluetooth gamepad can both drive the menu at the same time. Before, the menu followed only one
 controller.
+
+## Couch co-op (experimental)
+
+Set up in the launcher under **Co-op**: turn it on, choose 2–4 players, then give each player a name (up to 8
+characters, shown over their head), a tunic color and a hair color. Settings are the `gCoop.*` CVars.
+
+- Each extra player is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield and
+  Z-targeting. Player 1 keeps the camera, the item buttons, the menus and the shared hearts.
+- Extra players have their own health. Knocked out, they come back next to Player 1 after 5 seconds. Anyone who falls
+  out of the level or ends up far behind is pulled back to Player 1, and **Start** does that on demand.
+- Controllers: with a gamepad for everyone, gamepads go to players 1–4 in connection order. With one gamepad fewer,
+  Player 1 plays with the remote and the gamepads go to players 2–4.
+- Player 1's color shows on the Kokiri tunic only, so Goron and Zora tunics still look like what they are.
+- With co-op on, controllers 2–4 no longer reach the original game's debug features (frame advance, language switch,
+  camera debug keys).
+- Code: `soh/soh/Enhancements/coop/CouchCoop.cpp`, plus small hooks in `z_actor.c` (spawning) and `z_player_lib.c`
+  (colors).
 
 ## Voice (Alexa)
 
@@ -141,6 +160,8 @@ adb shell am start -n com.dishii.soh/.MainActivity --es rom /sdcard/Download/oot
 
 ## Known limits
 
+- Couch co-op is new and untested on hardware: extra players can't use C-button items, open doors or chests, or
+  talk to people. Hair colors apply to the original Link model, not to custom model mods.
 - The 32-bit native build is the untested part. Upstream already has 32-bit fixes and builds `armeabi-v7a` in debug, but memory on a 2 GB TV needs a real test. If it crashes in-game, try `--ei resolution 480` and keep HD texture packs out of `SOH/mods`.
 - If you turn on **Settings → Menu → Search autofocus**, the search box keeps grabbing input and the LB/RB, LT/RT
   and B shortcuts stop working. Leave it off on a TV.

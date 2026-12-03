@@ -1,4 +1,5 @@
 #include "global.h"
+#include "soh/Enhancements/coop/CouchCoop.h"
 #include "vt.h"
 #include "textures/parameter_static/parameter_static.h"
 #include "textures/do_action_static/do_action_static.h"
@@ -6486,7 +6487,7 @@ void Interface_Update(PlayState* play) {
     s16 alpha;
     s16 alpha1;
     u16 action;
-    Input* debugInput = &play->state.input[2];
+    Input* debugInput = CouchCoop_FilterDebugInput(&play->state.input[2]); // SOH [Couch co-op]
 
     Top_HUD_Margin = CVarGetInteger(CVAR_COSMETIC("HUD.Margin.T"), 0);
     Left_HUD_Margin = CVarGetInteger(CVAR_COSMETIC("HUD.Margin.L"), 0);

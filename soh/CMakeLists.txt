@@ -282,6 +282,11 @@ endif()
 # Find/download Boost
 ################################################################################
 include(FetchContent)
+# Optional: use an already-unpacked Boost (headers in $SOH_BOOST_DIR/boost) instead of downloading it,
+# for build machines that can't reach archives.boost.io.
+if (DEFINED ENV{SOH_BOOST_DIR})
+    set(FETCHCONTENT_SOURCE_DIR_BOOST $ENV{SOH_BOOST_DIR})
+endif()
 FetchContent_Declare(
     Boost
     URL      https://archives.boost.io/release/1.81.0/source/boost_1_81_0.tar.gz
@@ -298,8 +303,8 @@ find_package(Boost)
 if (NOT ${Boost_FOUND})
     message("Boost not found. Downloading now...")
     FetchContent_MakeAvailable(Boost)
-    message("Boost downloaded to " ${FETCHCONTENT_BASE_DIR}/boost-src)
-    set(BOOST-INCLUDE ${FETCHCONTENT_BASE_DIR}/boost-src)
+    message("Boost downloaded to " ${boost_SOURCE_DIR})
+    set(BOOST-INCLUDE ${boost_SOURCE_DIR})
 else()
     message("Boost found in " ${Boost_INCLUDE_DIRS})
     set(BOOST-INCLUDE ${Boost_INCLUDE_DIRS})

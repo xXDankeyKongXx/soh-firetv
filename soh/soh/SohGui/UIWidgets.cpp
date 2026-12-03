@@ -2,6 +2,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui_internal.h>
 #include <sstream>
+#include <algorithm>
 #include <libultraship/libultraship.h>
 #include <string>
 #include <random>
@@ -514,6 +515,31 @@ void PopStyleSlider() {
     ImGui::PopStyleColor(6);
 }
 
+// TV remote / gamepad: while a slider has the controller cursor (and isn't being edited), D-pad or
+// stick left/right change its value directly instead of moving the cursor sideways, so there's no
+// need to press A first or reach the small -/+ buttons. Up/down still move between items.
+// Returns -1, 0 or +1. Call right after the slider widget.
+static int GamepadSliderNudge() {
+    if (!(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) || !ImGui::IsItemFocused() ||
+        ImGui::IsItemActive()) {
+        return 0;
+    }
+    const ImGuiID id = ImGui::GetItemID();
+    const ImGuiKey keys[] = { ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickLeft,
+                              ImGuiKey_GamepadLStickRight };
+    for (ImGuiKey key : keys) {
+        ImGui::SetKeyOwner(key, id); // keeps navigation from also moving the cursor
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, true) || ImGui::IsKeyPressed(ImGuiKey_GamepadLStickLeft, true)) {
+        return -1;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, true) ||
+        ImGui::IsKeyPressed(ImGuiKey_GamepadLStickRight, true)) {
+        return 1;
+    }
+    return 0;
+}
+
 bool SliderInt(const char* label, int32_t* value, const IntSliderOptions& options) {
     bool dirty = false;
     std::string invisibleLabelStr = "##" + std::string(label);
@@ -567,6 +593,13 @@ bool SliderInt(const char* label, int32_t* value, const IntSliderOptions& option
                 *value = options.max;
         }
         dirty = true;
+    }
+    if (int nudge = GamepadSliderNudge()) {
+        int32_t next = std::clamp(*value + nudge * options.step, options.min, options.max);
+        if (next != *value) {
+            *value = next;
+            dirty = true;
+        }
     }
     if (options.showButtons) {
         ImGui::SameLine(0, 3.0f);
@@ -700,6 +733,14 @@ bool SliderFloat(const char* label, float* value, const FloatSliderOptions& opti
             ClampFloat(value, options.min, options.max, options.step);
         }
         dirty = true;
+    }
+    if (int nudge = GamepadSliderNudge()) {
+        float next = std::clamp(*value + nudge * options.step, options.min, options.max);
+        if (next != *value) {
+            *value = next;
+            ClampFloat(value, options.min, options.max, options.step);
+            dirty = true;
+        }
     }
     if (options.showButtons) {
         ImGui::SameLine(0, 3.0f);

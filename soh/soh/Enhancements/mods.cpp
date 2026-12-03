@@ -1,4 +1,5 @@
 #include "mods.h"
+#include "soh/Enhancements/coop/CouchCoop.h"
 #include <libultraship/bridge.h>
 #include "game-interactor/GameInteractor.h"
 #include "tts/tts.h"
@@ -1091,6 +1092,7 @@ void InitMods() {
     RegisterOpenAllHours();
     RegisterToTMedallions();
     NameTag_RegisterHooks();
+    CouchCoop_RegisterHooks();
     RegisterFloorSwitchesHook();
     RegisterPatchHandHandler();
     RegisterHurtContainerModeHandler();

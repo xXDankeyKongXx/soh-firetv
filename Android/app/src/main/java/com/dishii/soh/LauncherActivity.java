@@ -23,6 +23,10 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.hardware.input.InputManager;
+import android.text.InputFilter;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -97,6 +101,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        watchControllers(0);
         for (AlertDialog d : dialogs) if (d.isShowing()) d.dismiss();
         dialogs.clear();
         io.shutdownNow();
@@ -147,6 +152,7 @@ public class LauncherActivity extends Activity {
         side.addView(sub);
 
         addNav(side, "▶  Play", "play");
+        addNav(side, "Co-op", "coop");
         addNav(side, "Video", "video");
         addNav(side, "Browse mods", "browse");
         addNav(side, "Installed mods", "installed");
@@ -186,6 +192,7 @@ public class LauncherActivity extends Activity {
         if (Updater.isNewer(latestRelease)) updatesNav.setTextColor(OK_GREEN);
         content.removeAllViews();
         switch (pane) {
+            case "coop": buildCoopPane(null); break;
             case "video": buildVideoPane(); break;
             case "browse": buildBrowsePane(); break;
             case "installed": buildInstalledPane(); break;
@@ -223,7 +230,7 @@ public class LauncherActivity extends Activity {
         lp.topMargin = dp(16);
         col.addView(play, lp);
 
-        TextView info = text("Video: " + SohConfig.presetLabel(this) + "\nMods: …", 16, MUTED, false);
+        TextView info = text("Video: " + SohConfig.presetLabel(this) + "\nMods: …" + coopSummary(), 16, MUTED, false);
         info.setPadding(0, dp(16), 0, 0);
         col.addView(info);
         if (hasStorage()) {
@@ -231,8 +238,9 @@ public class LauncherActivity extends Activity {
                 int enabled = 0, total = 0;
                 for (ModInstaller.InstalledMod m : ModInstaller.listInstalled()) { total++; if (m.enabled) enabled++; }
                 final int e = enabled, t = total;
+                String coop = coopSummary();
                 ui(() -> info.setText("Video: " + SohConfig.presetLabel(this) + "\nMods: " + e + " enabled"
-                        + (t > e ? " (" + (t - e) + " disabled)" : "")));
+                        + (t > e ? " (" + (t - e) + " disabled)" : "") + coop));
             });
         }
         if (Updater.isNewer(latestRelease)) {
@@ -263,6 +271,274 @@ public class LauncherActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
         finish(); // free the launcher's memory for the game
+    }
+
+    // =============================================================================================
+    // Couch co-op (engine side: soh/soh/Enhancements/coop/CouchCoop.cpp)
+    // =============================================================================================
+
+    static final int COOP_MAX = 4;
+    static final String[] TUNIC_NAMES = { "Green", "Red", "Blue", "Purple", "Yellow", "Orange", "Pink", "Teal",
+                                          "White", "Black" };
+    static final int[] TUNIC_COLORS = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4, 0xE6C81E, 0xE6781E, 0xE65AA0,
+                                        0x1EA0A0, 0xE6E6E6, 0x282828 };
+    static final String[] HAIR_NAMES = { "Blond", "Brown", "Black", "White", "Red", "Blue", "Green", "Pink",
+                                         "Purple" };
+    static final int[] HAIR_COLORS = { 0xFFAD1B, 0x6E3C14, 0x282828, 0xF0F0F0, 0xC83C1E, 0x3C64DC, 0x3CB43C,
+                                       0xF08CC8, 0x8C50C8 };
+    // Same defaults as the game (CouchCoop.cpp kDefaultTunic / kDefaultHair).
+    static final int[] DEFAULT_TUNIC = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4 };
+    static final int[] DEFAULT_HAIR = { 0xFFAD1B, 0x6E3C14, 0x282828, 0xF0F0F0 };
+
+    private TextView coopControllers;
+    private InputManager.InputDeviceListener coopDeviceListener;
+
+    private static String coopKey(int player, String field) {
+        return "gCoop.P" + (player + 1) + "." + field;
+    }
+
+    /** Builds the Co-op pane; focusTag (if set) is the row to focus after a rebuild. */
+    private void buildCoopPane(String focusTag) {
+        LinearLayout col = column();
+        col.addView(header("Couch co-op",
+                "Up to 4 players on this TV, one controller each. Player 1 keeps the camera, items and menus; "
+                + "the others fight alongside with sword and shield."));
+
+        boolean on = SohConfig.getCVarInt("gCoop.Enabled", 0) == 1;
+        int players = Math.max(2, Math.min(COOP_MAX, SohConfig.getCVarInt("gCoop.Players", 2)));
+
+        View onRow = cycleRow("Co-op", new String[] { "Off", "On" }, new int[] { 0, 1 }, on ? 1 : 0, v -> {
+            SohConfig.setCVar("gCoop.Enabled", v);
+            if (v == 1 && SohConfig.getCVar("gCoop.Players") == null) SohConfig.setCVar("gCoop.Players", 2);
+            rebuildCoop("enabled");
+        });
+        onRow.setTag("enabled");
+        col.addView(onRow, cardParams());
+
+        View focus = onRow;
+        if (on) {
+            View countRow = cycleRow("Players", new String[] { "2 players", "3 players", "4 players" },
+                    new int[] { 2, 3, 4 }, players, v -> {
+                        SohConfig.setCVar("gCoop.Players", v);
+                        rebuildCoop("players");
+                    });
+            countRow.setTag("players");
+            col.addView(countRow, cardParams());
+            if ("players".equals(focusTag)) focus = countRow;
+
+            coopControllers = text("", 14, MUTED, false);
+            coopControllers.setPadding(dp(4), dp(2), dp(4), dp(10));
+            col.addView(coopControllers);
+            updateCoopControllers(players);
+
+            for (int p = 0; p < players; p++) {
+                col.addView(coopPlayerSection(p));
+            }
+
+            col.addView(text("Extra players: A jump/roll · B sword · R shield · Z target · Start = jump back to "
+                    + "Player 1. Anyone left behind or knocked out comes back next to Player 1 in a few seconds.",
+                    14, MUTED, false));
+        } else {
+            col.addView(text("Turn co-op on to set up 2–4 players: names over their heads, tunic and hair colors.",
+                    15, MUTED, false));
+        }
+        if (MainActivity.sGameRunning) {
+            TextView warn = text("The game is still running. Co-op changes apply after you quit it and start again.",
+                    14, GOLD, false);
+            warn.setPadding(0, dp(10), 0, 0);
+            col.addView(warn);
+        }
+
+        content.addView(scroll(col));
+        if (focusTag != null) {
+            View tagged = col.findViewWithTag(focusTag);
+            if (tagged != null) focus = tagged;
+        }
+        focus.requestFocus();
+        watchControllers(on ? players : 0);
+    }
+
+    private String coopSummary() {
+        if (!hasStorage() || SohConfig.getCVarInt("gCoop.Enabled", 0) != 1) return "\nCo-op: off";
+        return "\nCo-op: " + Math.max(2, Math.min(COOP_MAX, SohConfig.getCVarInt("gCoop.Players", 2))) + " players";
+    }
+
+    private void rebuildCoop(String focusTag) {
+        content.removeAllViews();
+        buildCoopPane(focusTag);
+    }
+
+    private View coopPlayerSection(int p) {
+        LinearLayout section = column();
+        section.setPadding(0, dp(10), 0, 0);
+        TextView title = text("Player " + (p + 1), 19, GOLD, true);
+        title.setPadding(dp(4), 0, 0, dp(6));
+        section.addView(title);
+
+        // Name (up to 8 characters, shown over the player's head)
+        LinearLayout nameRow = card();
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.setTag("name" + p);
+        nameRow.addView(text("Name", 17, TEXT, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String name = SohConfig.getCVarString(coopKey(p, "Name"), "");
+        TextView nameValue = text(name.isEmpty() ? "P" + (p + 1) : name, 17, GOLD, true);
+        nameRow.addView(nameValue);
+        nameRow.setOnClickListener(v -> editCoopName(p, nameValue));
+        section.addView(nameRow, cardParams());
+
+        section.addView(colorRow("Tunic", TUNIC_NAMES, TUNIC_COLORS,
+                SohConfig.getCVarInt(coopKey(p, "Tunic"), DEFAULT_TUNIC[p]), coopKey(p, "Tunic"),
+                p == 0 ? "Player 1's color shows on the Kokiri tunic; Goron and Zora tunics keep theirs." : null),
+                cardParams());
+        section.addView(colorRow("Hair", HAIR_NAMES, HAIR_COLORS,
+                SohConfig.getCVarInt(coopKey(p, "Hair"), DEFAULT_HAIR[p]), coopKey(p, "Hair"), null), cardParams());
+        return section;
+    }
+
+    private void editCoopName(int p, TextView value) {
+        if (!ensureStorage()) return;
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(8) });
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        input.setHint("Up to 8 characters");
+        input.setText(SohConfig.getCVarString(coopKey(p, "Name"), ""));
+        input.setSelection(input.getText().length());
+        Runnable save = () -> {
+            String n = input.getText().toString().trim();
+            if (n.length() > 8) n = n.substring(0, 8);
+            try {
+                SohConfig.setCVar(coopKey(p, "Name"), n);
+                value.setText(n.isEmpty() ? "P" + (p + 1) : n);
+            } catch (Exception e) {
+                error("Couldn't save the name", e);
+            }
+        };
+        AlertDialog d = show(new AlertDialog.Builder(this)
+                .setTitle("Player " + (p + 1) + " name")
+                .setMessage("Shown over the player's head in the game.")
+                .setView(input)
+                .setPositiveButton("Save", (x, w) -> save.run())
+                .setNegativeButton("Cancel", null));
+        input.setOnEditorActionListener((v, actionId, e) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                save.run();
+                d.dismiss();
+                return true;
+            }
+            return false;
+        });
+        input.requestFocus();
+    }
+
+    /** A row that steps through named colors with ◀ ▶ (or Select), with a color swatch. */
+    private View colorRow(String label, String[] names, int[] colors, int current, String cvar, String note) {
+        LinearLayout row = card();
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(text(label, 17, TEXT, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View swatch = new View(this);
+        GradientDrawable sw = new GradientDrawable();
+        sw.setCornerRadius(dp(6));
+        sw.setStroke(dp(2), 0x66FFFFFF);
+        swatch.setBackground(sw);
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        swp.rightMargin = dp(12);
+        line.addView(swatch, swp);
+        TextView v = text("", 17, GOLD, true);
+        line.addView(v);
+        row.addView(line);
+        if (note != null) row.addView(text(note, 13, MUTED, false));
+
+        final int[] idx = { -1 };
+        for (int i = 0; i < colors.length; i++) if (colors[i] == (current & 0xFFFFFF)) idx[0] = i;
+        Runnable show = () -> {
+            int c = idx[0] >= 0 ? colors[idx[0]] : current;
+            sw.setColor(0xFF000000 | c);
+            v.setText("◀  " + (idx[0] >= 0 ? names[idx[0]] : "Custom") + "  ▶");
+        };
+        show.run();
+        IntSetter save = value -> SohConfig.setCVar(cvar, value);
+        View.OnClickListener next = x -> stepColor(idx, colors, 1, show, save);
+        row.setOnClickListener(next);
+        row.setOnKeyListener((x, keyCode, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stepColor(idx, colors, 1, show, save); return true; }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stepColor(idx, colors, -1, show, save); return true; }
+            return false;
+        });
+        return row;
+    }
+
+    private void stepColor(int[] idx, int[] colors, int dir, Runnable show, IntSetter save) {
+        if (!ensureStorage()) return;
+        idx[0] = idx[0] < 0 ? 0 : (idx[0] + dir + colors.length) % colors.length;
+        show.run();
+        try {
+            save.set(colors[idx[0]]);
+        } catch (Exception e) {
+            error("Couldn't save the color", e);
+        }
+    }
+
+    /**
+     * Real gamepads (analog sticks), in connection order. The TV remote is a D-pad-only device and
+     * isn't counted. Mirrors IsRealGamepad in CouchCoop.cpp.
+     */
+    private List<InputDevice> realGamepads() {
+        List<InputDevice> pads = new ArrayList<>();
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || d.isVirtual()) continue;
+            int s = d.getSources();
+            boolean padLike = (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                    || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+            if (padLike && d.getMotionRange(MotionEvent.AXIS_X) != null && d.getMotionRange(MotionEvent.AXIS_Y) != null) {
+                pads.add(d);
+            }
+        }
+        return pads;
+    }
+
+    private void updateCoopControllers(int players) {
+        if (coopControllers == null) return;
+        List<InputDevice> pads = realGamepads();
+        StringBuilder sb = new StringBuilder("Controllers: ");
+        // Same rule as the game: enough gamepads → one each; otherwise Player 1 uses the remote.
+        int first = pads.size() >= players ? 0 : 1;
+        for (int p = 0; p < players; p++) {
+            if (p > 0) sb.append("   ·   ");
+            sb.append("P").append(p + 1).append(" ");
+            int padIndex = p - first;
+            if (p == 0 && first == 1) sb.append("TV remote");
+            else if (padIndex >= 0 && padIndex < pads.size()) sb.append(pads.get(padIndex).getName());
+            else sb.append("— connect a gamepad");
+        }
+        coopControllers.setText(sb.toString());
+        coopControllers.setTextColor(pads.size() + 1 >= players ? MUTED : GOLD);
+    }
+
+    /** Keep the controller line current while the Co-op pane is open. */
+    private void watchControllers(int players) {
+        InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
+        if (im == null) return;
+        if (coopDeviceListener != null) im.unregisterInputDeviceListener(coopDeviceListener);
+        coopDeviceListener = null;
+        if (players <= 0) return;
+        coopDeviceListener = new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { refresh(); }
+            @Override public void onInputDeviceRemoved(int id) { refresh(); }
+            @Override public void onInputDeviceChanged(int id) { refresh(); }
+            private void refresh() {
+                if ("coop".equals(currentPane)) updateCoopControllers(players);
+            }
+        };
+        im.registerInputDeviceListener(coopDeviceListener, null);
     }
 
     // =============================================================================================

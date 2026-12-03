@@ -550,6 +550,25 @@ void Menu::MenuDrawItem(WidgetInfo& widget, uint32_t width, UIWidgets::Colors me
     }
 }
 
+// A thick gold outline around whatever the controller cursor is on. ImGui's own cursor is a thin
+// line that's hard to find from across the room on a TV.
+static void DrawTvNavCursor() {
+    ImGuiContext& g = *GImGui;
+    if (!(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) || !g.NavCursorVisible || g.NavId == 0 ||
+        g.NavWindow == nullptr || g.NavWindow->Hidden) {
+        return;
+    }
+    ImRect rect = ImGui::WindowRectRelToAbs(g.NavWindow, g.NavWindow->NavRectRel[g.NavLayer]);
+    if (rect.GetWidth() <= 0.0f || rect.GetHeight() <= 0.0f) {
+        return;
+    }
+    rect.Expand(4.0f);
+    rect.ClipWith(g.NavWindow->OuterRectClipped); // don't draw past the edge of a scrolled list
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRect(rect.Min, rect.Max, IM_COL32(0, 0, 0, 160), 7.0f, 0, 7.0f);    // dark edge for contrast
+    draw->AddRect(rect.Min, rect.Max, IM_COL32(255, 196, 92, 255), 7.0f, 0, 4.0f); // gold
+}
+
 void Menu::Draw() {
     SohTv::EnsureAllGamepadsNavigate();
 
@@ -585,6 +604,7 @@ void Menu::Draw() {
         return;
     }
     DrawElement();
+    DrawTvNavCursor();
     // Sync up the IsVisible flag if it was changed by ImGui
     SyncVisibilityConsoleVariable();
 

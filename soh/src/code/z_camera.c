@@ -1,4 +1,5 @@
 #include <libultraship/libultra.h>
+#include "soh/Enhancements/coop/CouchCoop.h"
 #include "global.h"
 #include "vt.h"
 
@@ -7401,6 +7402,11 @@ s32 Camera_UpdateHotRoom(Camera* camera) {
 s32 Camera_DbgChangeMode(Camera* camera) {
     s32 changeDir = 0;
 
+    // SOH [Couch co-op] controller 3 belongs to a player, not the camera debug keys
+    if (CouchCoop_IsActive()) {
+        return 0;
+    }
+
     if (!gDbgCamEnabled && camera->play->activeCamera == MAIN_CAM) {
         if (CHECK_BTN_ALL(D_8015BD7C->state.input[2].press.button, BTN_CUP)) {
             osSyncPrintf("attention sound URGENCY\n");
@@ -7661,7 +7667,7 @@ Vec3s Camera_Update(Camera* camera) {
     }
 
     // enable/disable debug cam
-    if (CVarGetInteger(CVAR_DEVELOPER_TOOLS("DebugEnabled"), 0) &&
+    if (CVarGetInteger(CVAR_DEVELOPER_TOOLS("DebugEnabled"), 0) && !CouchCoop_IsActive() &&
         CHECK_BTN_ALL(D_8015BD7C->state.input[2].press.button, BTN_START)) {
         gDbgCamEnabled ^= 1;
         if (gDbgCamEnabled) {

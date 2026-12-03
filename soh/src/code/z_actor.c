@@ -13,6 +13,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/nametag.h"
+#include "soh/Enhancements/coop/CouchCoop.h"
 
 #include "soh/ActorDB.h"
 #include "soh/OTRGlobals.h"
@@ -3386,6 +3387,12 @@ Actor* Actor_Spawn(ActorContext* actorCtx, PlayState* play, s16 actorId, f32 pos
     actor->params = params;
 
     Actor_AddToCategory(actorCtx, actor, dbEntry->category);
+
+    // #region SOH [Couch co-op] extra Links are Player actors with their own init/update/draw
+    if (actorId == ACTOR_PLAYER && gCouchCoopSpawningSlot >= 0) {
+        CouchCoop_PrepareSpawnedActor(play, actor);
+    }
+    // #endregion
 
     temp = gSegments[6];
     Actor_Init(actor, play);
