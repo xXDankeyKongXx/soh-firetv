@@ -24,9 +24,10 @@ import java.net.HttpURLConnection;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * In-app updates from the project's public GitHub releases.
- *
- * Each signed CI build publishes a release tagged "vc-&lt;versionCode&gt;" with the APK attached.
+ * In-app updates from the project's public GitHub repo. Two sources, newest wins:
+ *  - GitHub releases tagged "vc-&lt;versionCode&gt;" with the APK attached (published by CI), and
+ *  - the "apk-builds" branch: update.json + the APK file. Builds made outside GitHub Actions are
+ *    published here, since that only needs a git push.
  * Every build is signed with the same key, so Android installs it over the current version and
  * keeps all data (settings, saves, mods and the extracted game live in /sdcard/SOH anyway).
  */
@@ -41,26 +42,77 @@ final class Updater {
         long apkSize;
     }
 
-    /** Latest release, or null if none / unreachable. Blocking. */
+    static final String BRANCH = "apk-builds";
+
+    /** Newest build from either source, or null if none. Blocking. */
     static Release latest() throws IOException, JSONException {
-        String url = "https://api.github.com/repos/" + BuildConfig.UPDATE_REPO + "/releases/latest";
+        Release best = null;
+        Exception firstError = null;
+        try {
+            best = fromReleases();
+        } catch (IOException | JSONException e) {
+            firstError = e;
+        }
+        try {
+            Release b = fromBranch();
+            if (b != null && (best == null || b.versionCode > best.versionCode)) best = b;
+        } catch (IOException | JSONException e) {
+            if (firstError == null) firstError = e;
+        }
+        if (best == null && firstError != null) {
+            if (firstError instanceof IOException) throw (IOException) firstError;
+            throw (JSONException) firstError;
+        }
+        return best;
+    }
+
+    /** Body of a GET, or null on 404. */
+    private static String fetch(String url, String accept) throws IOException {
         HttpURLConnection c = GameBananaApi.open(url);
-        c.setRequestProperty("Accept", "application/vnd.github+json");
-        String body;
+        if (accept != null) c.setRequestProperty("Accept", accept);
         try {
             int code = c.getResponseCode();
-            if (code == 404) return null; // no releases yet (or the repo isn't public)
+            if (code == 404) return null;
             if (code >= 400) throw new IOException("GitHub answered HTTP " + code);
             try (InputStream in = c.getInputStream()) {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
                 int n;
                 while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-                body = out.toString("UTF-8");
+                return out.toString("UTF-8");
             }
         } finally {
             c.disconnect();
         }
+    }
+
+    /**
+     * apk-builds branch: update.json = {"versionCode": 113, "versionName": "...", "apk": "file.apk",
+     * "size": 123, "notes": "..."}; the APK sits next to it.
+     */
+    static Release fromBranch() throws IOException, JSONException {
+        String base = "https://raw.githubusercontent.com/" + BuildConfig.UPDATE_REPO + "/" + BRANCH + "/";
+        String body = fetch(base + "update.json?t=" + (System.currentTimeMillis() / 60000), null);
+        if (body == null) return null;
+        JSONObject j = new JSONObject(body);
+        String apk = j.optString("apk", "");
+        int code = j.optInt("versionCode", 0);
+        if (apk.isEmpty() || code <= 0 || apk.contains("/") || apk.contains("..")) return null;
+        Release r = new Release();
+        r.versionCode = code;
+        r.title = "Fire TV build " + j.optString("versionName", String.valueOf(code));
+        r.notes = j.optString("notes", "");
+        r.apkUrl = base + android.net.Uri.encode(apk);
+        r.apkSize = j.optLong("size", 0);
+        r.pageUrl = "https://github.com/" + BuildConfig.UPDATE_REPO + "/tree/" + BRANCH;
+        return r;
+    }
+
+    /** Latest GitHub release, or null if none. */
+    static Release fromReleases() throws IOException, JSONException {
+        String url = "https://api.github.com/repos/" + BuildConfig.UPDATE_REPO + "/releases/latest";
+        String body = fetch(url, "application/vnd.github+json");
+        if (body == null) return null; // no releases yet (or the repo isn't public)
         JSONObject j = new JSONObject(body);
         String tag = j.optString("tag_name", "");
         if (!tag.startsWith("vc-")) return null;

@@ -72,8 +72,12 @@ jobs:
       - name: Build release APK
         working-directory: Android
         run: |
+          # Build number = run number + 10. Builds 11-12 were made outside GitHub Actions while it was
+          # unavailable, so CI builds start above them and the in-app updater keeps seeing newer versions.
+          BUILD=$(( ${{ github.run_number }} + 10 ))
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace -PbuildNumber=${{ github.run_number }}
+          ./gradlew assembleRelease --no-daemon --stacktrace -PbuildNumber=$BUILD
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -84,7 +88,18 @@ jobs:
 
       - name: Publish APK to the apk-builds branch
         run: |
-          mkdir publish && cp Android/app/build/outputs/apk/release/*.apk publish/
+          mkdir publish && cp "$(ls Android/app/build/outputs/apk/release/*.apk | head -1)" publish/ShipOfHarkinian-FireTV.apk
+          # update.json: read by the in-app updater (Updater.fromBranch) alongside GitHub releases.
+          # Only for builds signed with the release key; others can't install over it.
+          [ "$SIGNED" = "1" ] && python3 - "$BUILD" <<'PY'
+          import json, os, subprocess, sys
+          build = int(sys.argv[1])
+          notes = subprocess.run(["git", "log", "-1", "--pretty=%B"], capture_output=True, text=True).stdout[:3000]
+          json.dump({"versionCode": 100 + build, "versionName": "9.0.2-firetv.%d" % build,
+                     "apk": "ShipOfHarkinian-FireTV.apk",
+                     "size": os.path.getsize("publish/ShipOfHarkinian-FireTV.apk"), "notes": notes},
+                    open("publish/update.json", "w"), indent=2)
+          PY
           cd publish
           git init -q
           git config user.name "github-actions"
@@ -100,10 +115,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK=$(ls Android/app/build/outputs/apk/release/*.apk | head -1)
-          CODE=$((100 + ${{ github.run_number }}))
+          CODE=$((100 + BUILD))
           cp "$APK" ShipOfHarkinian-FireTV.apk
           NOTES=$(git log -1 --pretty=%B | head -c 3000)
           gh release create "vc-$CODE" ShipOfHarkinian-FireTV.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Fire TV build ${{ github.run_number }} (9.0.2-firetv.${{ github.run_number }})" \
+            --title "Fire TV build $BUILD (9.0.2-firetv.$BUILD)" \
             --notes "$NOTES"
