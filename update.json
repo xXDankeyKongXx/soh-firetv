@@ -1,0 +1,7 @@
+{
+  "versionCode": 122,
+  "versionName": "9.0.2-firetv.22",
+  "apk": "ShipOfHarkinian-FireTV.apk",
+  "size": 34325801,
+  "notes": "Updater: also read update.json from the apk-builds branch; CI build numbers +10\n\n- The in-app updater now takes the newest of GitHub releases and the\n  apk-builds branch (update.json + APK), so builds published with a plain\n  git push reach the app even when Actions/releases aren't available.\n- CI writes update.json for signed builds and numbers builds run+10, so CI\n  builds come after builds 11-13 made outside Actions.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01HZj6fpbh1ot8f749UjVj9U\n\n"
+}
