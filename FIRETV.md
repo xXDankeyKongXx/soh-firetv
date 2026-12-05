@@ -78,8 +78,11 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   hookshot/longshot and Megaton Hammer. The item bag and ammo are shared. Items that act on the whole game (ocarina,
   bottles, masks, magic spells, Lens of Truth, magic arrows) stay Player 1's. Aiming shows a first-person view in
   Player 2's half.
-- Extra players have their own health. Knocked out, they come back next to Player 1 after 5 seconds; anything they
-  had in flight disappears with them. Anyone who falls out of the level or ends up far behind is pulled back to
+- Extra players have their own health. **Downed, not out:** a player (Player 1 included) who runs out of hearts falls
+  down while anyone else is still standing. Stand next to them and **hold A for 3 seconds** to revive them with half
+  their hearts; a "Hold A to revive" prompt with a progress bar shows when you're close enough. When everyone is down,
+  Player 1's normal death runs (a bottled fairy still saves them), then game over. Player 1 falls straight to the
+  normal death when carrying a fairy, in water, or hanging from a ledge or ladder. Anyone who falls out of the level or ends up far behind is pulled back to
   Player 1.
 - Controllers: with a gamepad for everyone, gamepads go to players 1–4 in connection order. With one gamepad fewer,
   Player 1 plays with the remote and the gamepads go to players 2–4.

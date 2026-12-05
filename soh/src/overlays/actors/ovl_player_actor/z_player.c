@@ -12201,7 +12201,8 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         if (!Player_InBlockingCsMode(play, this) && !(this->stateFlags2 & PLAYER_STATE2_CRAWLING)) {
             func_8083D53C(play, this);
 
-            if ((this->actor.category == ACTORCAT_PLAYER) && (gSaveContext.health == 0)) {
+            if ((this->actor.category == ACTORCAT_PLAYER) && (gSaveContext.health == 0) &&
+                !CouchCoop_Player1Falls(play, this)) { // SOH [Couch co-op] down, not dead, while others stand
                 if (this->stateFlags1 &
                     (PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_CLIMBING_LADDER)) {
                     func_80832440(play, this);
@@ -12436,6 +12437,7 @@ void Player_Update(Actor* thisx, PlayState* play) {
                 sp44.cur.button &= ~(BTN_A | BTN_B | BTN_CUP);
                 sp44.press.button &= ~(BTN_A | BTN_B | BTN_CUP);
             }
+            CouchCoop_FilterPlayer1Input(play, &sp44); // SOH [Couch co-op] A held to revive a player
         }
 
         if (CVarGetInteger(CVAR_SETTING("WalkModifier.Enabled"), 0) &&

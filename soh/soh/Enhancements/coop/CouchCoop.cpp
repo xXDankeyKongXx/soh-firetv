@@ -22,6 +22,7 @@ extern "C" {
 #include "objects/object_link_boy/object_link_boy.h"
 #include "objects/object_link_child/object_link_child.h"
 #include "textures/parameter_static/parameter_static.h"
+#include "objects/gameplay_keep/gameplay_keep.h"
 extern PlayState* gPlayState;
 Gfx* Gfx_TextureIA8(Gfx* displayListHead, void* texture, s16 textureWidth, s16 textureHeight, s16 rectLeft,
                     s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx, u16 dtdy);
@@ -558,6 +559,13 @@ void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Inpu
     }
 }
 
+// Downed players (see "Downed and reviving" below).
+struct DownState {
+    bool down = false;
+    s16 progress = 0; // frames A has been held by a reviver
+};
+DownState sDown[COOP_MAX_PLAYERS]; // by player index (0 = Player 1)
+
 // ---- Carrying each other ----------------------------------------------------------------------
 // Any player can walk up to another and press A to lift them overhead like a pot, then press A
 // again to throw them (moving) or set them down (standing). The player being carried can press A
@@ -597,7 +605,7 @@ const u32 kCarryBusyFlags = PLAYER_STATE1_DEAD | PLAYER_STATE1_CHARGING_SPIN_ATT
                             PLAYER_STATE1_DAMAGED;
 
 bool FreeToCarryOrBeCarried(PlayState* play, Player* p, int index) {
-    return sCarry[index].mode == CARRY_NONE && !(p->stateFlags1 & kCarryBusyFlags) && p->heldActor == nullptr &&
+    return sCarry[index].mode == CARRY_NONE && !sDown[index].down && !(p->stateFlags1 & kCarryBusyFlags) && p->heldActor == nullptr &&
            p->actor.parent == nullptr && Player_GetExplosiveHeld(p) < 0 && !(index >= 1 && sSlots[index].menuOpen);
 }
 
@@ -721,6 +729,157 @@ void DropCarried(Player* carrier) {
         held->parent = nullptr;
         carrier->heldActor = nullptr;
         carrier->actor.child = nullptr;
+    }
+}
+
+// ---- Downed and reviving ----------------------------------------------------------------------
+// A player who runs out of hearts falls down instead of leaving (or, for Player 1, instead of the
+// game ending) as long as someone else is still standing. Anyone standing can revive them by
+// holding A next to them for 3 seconds; a prompt shows when they're close enough. When everyone is
+// down, Player 1's normal death runs: fairy, then game over.
+
+#define COOP_REVIVE_FRAMES 60   // 3 s at 20 logic frames per second
+#define COOP_REVIVE_RANGE 70.0f
+
+
+bool IsStanding(PlayState* play, int index) {
+    Player* p = LinkAt(play, index);
+    if (p == nullptr || sDown[index].down) {
+        return false;
+    }
+    return (index == 0) ? gSaveContext.health > 0 : sSlots[index].health > 0;
+}
+
+bool AnyoneElseStanding(PlayState* play, int index) {
+    int players = PlayerCount();
+    for (int i = 0; i < players && i < COOP_MAX_PLAYERS; i++) {
+        if (i != index && IsStanding(play, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void GoDown(PlayState* play, Player* p, int index) {
+    sDown[index] = { true, 0 };
+    DropCarried(p);
+    p->actor.speedXZ = 0.0f;
+    p->linearVelocity = 0.0f;
+    p->actor.velocity.x = p->actor.velocity.z = 0.0f;
+    LinkAnimation_Change(play, &p->skelAnime, (LinkAnimationHeader*)gPlayerAnim_link_derth_rebirth, 1.0f, 0.0f,
+                         84.0f, ANIMMODE_ONCE, -6.0f);
+    Player_PlaySfx(&p->actor, NA_SE_VO_LI_DOWN);
+    if (index >= 1) {
+        sSlots[index].menuOpen = false;
+        sSlots[index].tagState = 2;
+    }
+    TagActor(&p->actor, index, true);
+}
+
+// While down: just finish the fall animation and lie there. Gravity keeps them on the floor.
+void UpdateDowned(PlayState* play, Player* p) {
+    LinkAnimation_Update(play, &p->skelAnime);
+    p->actor.gravity = -1.0f;
+    p->actor.speedXZ = 0.0f;
+    Actor_MoveXZGravity(&p->actor);
+    Actor_UpdateBgCheckInfo(play, &p->actor, 26.0f, 14.0f, 50.0f, 0x1D);
+}
+
+void Revive(PlayState* play, int index) {
+    Player* p = LinkAt(play, index);
+    sDown[index] = {};
+    if (p == nullptr) {
+        return;
+    }
+    if (index == 0) {
+        gSaveContext.health = std::max<s16>(16, (gSaveContext.healthCapacity / 2) & ~0xF);
+    } else {
+        sSlots[index].health = std::max<s16>(16, (MaxHealth() / 2) & ~0xF);
+        sSlots[index].tagState = -1; // name tag refreshed on its next update
+    }
+    if (index == 0) {
+        TagActor(&p->actor, 0, false);
+    }
+    p->invincibilityTimer = 30;
+    play->func_11D54(p, play); // stand back up
+    MenuSfx(NA_SE_SY_CORRECT_CHIME);
+}
+
+// Everyone is down: let Player 1's own death sequence take over.
+void EveryoneDown(PlayState* play) {
+    sDown[0] = {};
+    gSaveContext.health = 0;
+}
+
+// The downed player `reviver` (by index) is close enough to revive, or -1.
+int ReviveTarget(PlayState* play, int reviver) {
+    Player* r = LinkAt(play, reviver);
+    if (r == nullptr || !IsStanding(play, reviver) || sCarry[reviver].mode != CARRY_NONE ||
+        (r->stateFlags1 & (PLAYER_STATE1_CARRYING_ACTOR | PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_IN_WATER |
+                           PLAYER_STATE1_TALKING | PLAYER_STATE1_ON_HORSE)) ||
+        (reviver >= 1 && sSlots[reviver].menuOpen)) {
+        return -1;
+    }
+    int best = -1;
+    f32 bestDist = COOP_REVIVE_RANGE;
+    int players = PlayerCount();
+    for (int d = 0; d < players && d < COOP_MAX_PLAYERS; d++) {
+        Player* t = (d == reviver || !sDown[d].down) ? nullptr : LinkAt(play, d);
+        if (t == nullptr || fabsf(t->actor.world.pos.y - r->actor.world.pos.y) > 40.0f) {
+            continue;
+        }
+        f32 dist = Math_Vec3f_DistXZ(&r->actor.world.pos, &t->actor.world.pos);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = d;
+        }
+    }
+    return best;
+}
+
+// Revivers hold A: keep that A away from their player code (no lifting or rolling meanwhile).
+void FilterReviverInput(PlayState* play, int index, Input* input) {
+    if (ReviveTarget(play, index) >= 0) {
+        input->cur.button &= ~BTN_A;
+        input->press.button &= ~BTN_A;
+    }
+}
+
+// Once per frame: count up while someone holds A next to a downed player.
+void UpdateRevives(PlayState* play) {
+    if (play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0 || play->csCtx.state != CS_STATE_IDLE ||
+        gSaveContext.gameMode != GAMEMODE_NORMAL) {
+        return;
+    }
+    int players = PlayerCount();
+    bool helped[COOP_MAX_PLAYERS] = {};
+    for (int r = 0; r < players && r < COOP_MAX_PLAYERS; r++) {
+        int d = ReviveTarget(play, r);
+        if (d >= 0 && CHECK_BTN_ALL(play->state.input[r].cur.button, BTN_A)) {
+            helped[d] = true;
+        }
+    }
+    for (int d = 0; d < players && d < COOP_MAX_PLAYERS; d++) {
+        if (!sDown[d].down) {
+            continue;
+        }
+        if (LinkAt(play, d) == nullptr) {
+            sDown[d] = {}; // gone (scene change): comes back fresh
+            continue;
+        }
+        if (helped[d]) {
+            if (++sDown[d].progress >= COOP_REVIVE_FRAMES) {
+                Revive(play, d);
+            } else if (sDown[d].progress % 10 == 1) {
+                MenuSfx(NA_SE_SY_CURSOR);
+            }
+        } else {
+            sDown[d].progress = 0;
+        }
+    }
+    // Nobody left standing: game over (Player 1's death, fairy first).
+    if (sDown[0].down && !AnyoneElseStanding(play, 0)) {
+        EveryoneDown(play);
     }
 }
 
@@ -1254,6 +1413,97 @@ static void DrawPauseRoster(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// "Hold A to revive" prompts for players standing next to a downed player (in their own half when
+// split, otherwise stacked near the bottom of the screen), with a fill bar for the 3 seconds; and a
+// "wait for help" note in a downed player's own half.
+static void DrawRevivePrompts(PlayState* play) {
+    if (play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0) {
+        return;
+    }
+    int players = std::clamp(PlayerCount(), 1, COOP_MAX_PLAYERS);
+    struct Prompt {
+        int reviver;
+        int target;
+    };
+    std::vector<Prompt> prompts;
+    std::vector<int> downedHalves;
+    bool split = SplitShown();
+    for (int r = 0; r < players; r++) {
+        int d = ReviveTarget(play, r);
+        if (d >= 0) {
+            prompts.push_back({ r, d });
+        }
+        if (split && r <= 1 && sDown[r].down) {
+            downedHalves.push_back(r);
+        }
+    }
+    if (prompts.empty() && downedHalves.empty()) {
+        return;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+
+    s16 leftEdge = OTRGetRectDimensionFromLeftEdge(0.0f);
+    s16 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    struct Label {
+        s16 x, y;
+        Color_RGB8 color;
+        std::string text;
+    };
+    std::vector<Label> labels;
+    auto centerX = [&](int player) -> s16 {
+        if (!split) {
+            return SCREEN_WIDTH / 2;
+        }
+        return (player == 0) ? (s16)((leftEdge + SCREEN_WIDTH / 2) / 2) : (s16)((SCREEN_WIDTH / 2 + rightEdge) / 2);
+    };
+
+    const s16 boxW = 140, boxH = 36;
+    int stacked = 0;
+    for (const Prompt& pr : prompts) {
+        s16 cx = centerX(pr.reviver);
+        s16 y0 = split ? 150 : (s16)(150 - stacked * (boxH + 4));
+        if (!split) {
+            stacked++;
+        }
+        s16 x0 = cx - boxW / 2;
+        FillRect(&OVERLAY_DISP, x0, y0, x0 + boxW, y0 + boxH, 0, 0, 0, 170);
+        std::string line1 = split ? "Hold A to revive" : (PlayerName(pr.reviver) + ": hold A");
+        labels.push_back({ (s16)(cx - (s16)line1.size() * 4), (s16)(y0 + 4), { 255, 255, 255 }, line1 });
+        std::string line2 = split ? PlayerName(pr.target) : ("to revive " + PlayerName(pr.target));
+        Color_RGB8 tc = ColorSetting(pr.target, "Tunic", kDefaultTunic[pr.target]);
+        labels.push_back({ (s16)(cx - (s16)line2.size() * 4), (s16)(y0 + 14), split ? tc : Color_RGB8{ 255, 255, 255 },
+                          line2 });
+        // Progress bar.
+        s16 bx0 = x0 + 10, bx1 = x0 + boxW - 10, by = y0 + boxH - 9;
+        FillRect(&OVERLAY_DISP, bx0, by, bx1, by + 5, 60, 60, 60, 255);
+        s16 fill = (s16)((bx1 - bx0) * std::min<s16>(sDown[pr.target].progress, COOP_REVIVE_FRAMES) / COOP_REVIVE_FRAMES);
+        if (fill > 0) {
+            FillRect(&OVERLAY_DISP, bx0, by, bx0 + fill, by + 5, 80, 230, 80, 255);
+        }
+    }
+    for (int d : downedHalves) {
+        s16 cx = centerX(d);
+        std::string text = "Down! Wait for help";
+        FillRect(&OVERLAY_DISP, cx - 84, 96, cx + 84, 110, 80, 0, 0, 170);
+        labels.push_back({ (s16)(cx - (s16)text.size() * 4), 99, { 255, 200, 200 }, text });
+    }
+
+    GfxPrint printer;
+    GfxPrint_Init(&printer);
+    GfxPrint_Open(&printer, OVERLAY_DISP);
+    for (const Label& l : labels) {
+        GfxPrint_SetColor(&printer, l.color.r, l.color.g, l.color.b, 255);
+        GfxPrint_SetPosPx(&printer, l.x, l.y);
+        GfxPrint_Printf(&printer, "%s", l.text.c_str());
+    }
+    OVERLAY_DISP = GfxPrint_Close(&printer);
+    GfxPrint_Destroy(&printer);
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 namespace {
 
 void CoopPlayer_Init(Actor* actor, PlayState* play);
@@ -1324,6 +1574,13 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     s.input = play->state.input[slot];
     Input* input = &s.input;
 
+    // Down: lie there until someone revives them.
+    if (sDown[slot].down) {
+        UpdateDowned(play, p);
+        s.lostTimer = 0;
+        return;
+    }
+
     // Start opens this player's own item menu; while it's open their Link stands still.
     if (s.menuOpen) {
         UpdateItemMenu(play, slot, p, p1, *input);
@@ -1344,6 +1601,7 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
         return;
     }
     OfferOtherPlayers(play, p); // lets this Link lift another player with A
+    FilterReviverInput(play, slot, input);
 
     // Damage: the player code plays the hit reaction but doesn't touch the shared hearts for
     // non-main Links, so keep this Link's own health here.
@@ -1373,10 +1631,13 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     p->actor.colChkInfo.damage = 0;
 
     if (s.health <= 0) {
-        // Knocked out: vanish and come back next to Player 1 after a few seconds.
-        Player_PlaySfx(&p->actor, NA_SE_VO_LI_DOWN);
-        s.koTimer = COOP_KO_FRAMES;
-        Actor_Kill(actor);
+        // Down until someone revives them; if nobody else is standing, it's game over.
+        s.health = 0;
+        bool othersStanding = AnyoneElseStanding(play, slot);
+        GoDown(play, p, slot);
+        if (!othersStanding) {
+            EveryoneDown(play);
+        }
         return;
     }
 
@@ -1477,6 +1738,9 @@ void OnPlayDestroyed() {
     for (CarryState& c : sCarry) {
         c = {};
     }
+    for (DownState& d : sDown) {
+        d = {};
+    }
     sOwnerSlot = 0;
     for (Slot& s : sSlots) {
         s.menuOpen = false;
@@ -1530,6 +1794,9 @@ void OnGameFrame() {
     }
     if (active) {
         UpdateMenusWhilePaused();
+        if (gPlayState != nullptr) {
+            UpdateRevives(gPlayState);
+        }
     }
 }
 
@@ -1612,6 +1879,7 @@ extern "C" void CouchCoop_EndStockHud(PlayState* play) {
     if (!sSplitThisFrame) {
         if (Active()) {
             DrawPauseRoster(play);
+            DrawRevivePrompts(play);
             DrawItemMenus(play);
         }
         return;
@@ -1627,6 +1895,7 @@ extern "C" void CouchCoop_EndStockHud(PlayState* play) {
     ic->minimapAlpha = sStockAlphas.minimap;
     ic->startAlpha = sStockAlphas.start;
     DrawSplitHud(play);
+    DrawRevivePrompts(play);
     DrawItemMenus(play);
 }
 
@@ -1642,7 +1911,28 @@ extern "C" u8 CouchCoop_UpdateCarried(PlayState* play, Player* player) {
     if (!Active() || player == nullptr || SlotForActor(player) >= 1) {
         return 0; // extra Links handle this in their own update
     }
+    if (sDown[0].down) {
+        UpdateDowned(play, player);
+        return 1;
+    }
     return UpdateCarriedLink(play, player) ? 1 : 0;
+}
+
+extern "C" u8 CouchCoop_Player1Falls(PlayState* play, Player* player) {
+    if (!Active() || sDown[0].down || !(player->actor.bgCheckFlags & 1) ||
+        (player->stateFlags1 & (PLAYER_STATE1_IN_WATER | PLAYER_STATE1_HANGING_OFF_LEDGE |
+                                PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_CLIMBING_LADDER)) ||
+        Inventory_HasSpecificBottle(ITEM_FAIRY) || !AnyoneElseStanding(play, 0)) {
+        return 0; // the game's own death (fairy, game over)
+    }
+    GoDown(play, player, 0);
+    return 1;
+}
+
+extern "C" void CouchCoop_FilterPlayer1Input(PlayState* play, Input* input) {
+    if (Active()) {
+        FilterReviverInput(play, 0, input);
+    }
 }
 
 extern "C" u8 CouchCoop_ItemsSwappedIn(void) {

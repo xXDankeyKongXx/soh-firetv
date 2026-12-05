@@ -72,6 +72,13 @@ u8 CouchCoop_GetInputYawOverride(s16* yaw);
 // another player or is flying after being thrown; the rest of the update is skipped.
 u8 CouchCoop_UpdateCarried(PlayState* play, Player* player);
 
+// ---- Downed and reviving ---------------------------------------------------------------------
+// At Player 1's death check (health 0): returns 1 when another player is still standing, so
+// Player 1 goes down (revivable) instead of dying. While down, CouchCoop_UpdateCarried returns 1.
+u8 CouchCoop_Player1Falls(PlayState* play, Player* player);
+// Player 1's controller input before the player code: A is kept for reviving when in range.
+void CouchCoop_FilterPlayer1Input(PlayState* play, Input* input);
+
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into
 // gSaveContext.equips so the normal item code runs for it.
