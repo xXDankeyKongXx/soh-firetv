@@ -32,6 +32,7 @@ extern const char* _gAmmoDigit0Tex[]; // ammo digits (z_parameter.c)
 int16_t OTRGetRectDimensionFromLeftEdge(float v);
 int16_t OTRGetRectDimensionFromRightEdge(float v);
 void Player_UseItem(PlayState* play, Player* player, s32 item);
+void Player_DetachHeldActor(PlayState* play, Player* player);
 void Player_Draw(Actor* actor, PlayState* play);
 }
 
@@ -554,6 +555,172 @@ void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Inpu
         s.menuMessage = 20;
         SaveItems(slot);
         MenuSfx(NA_SE_SY_DECIDE);
+    }
+}
+
+// ---- Carrying each other ----------------------------------------------------------------------
+// Any player can walk up to another and press A to lift them overhead like a pot, then press A
+// again to throw them (moving) or set them down (standing). The player being carried can press A
+// to wriggle free. Lifting, carrying, throwing and setting down are the game's own pot-carrying
+// code: the other Link is offered as something to lift. While carried, that Link's own update is
+// skipped (the carrier holds it in place); once let go it flies until it lands.
+
+enum CarryMode : u8 { CARRY_NONE, CARRY_HELD, CARRY_FLYING };
+struct CarryState {
+    CarryMode mode = CARRY_NONE;
+    s16 timer = 0;
+};
+CarryState sCarry[COOP_MAX_PLAYERS]; // by player index (0 = Player 1)
+
+// Player index of a Link (0 = Player 1), or -1.
+int LinkIndex(PlayState* play, const Player* p) {
+    if (p == nullptr) {
+        return -1;
+    }
+    int slot = SlotForActor(p);
+    if (slot >= 1) {
+        return slot;
+    }
+    return (p->actor.category == ACTORCAT_PLAYER) ? 0 : -1;
+}
+
+Player* LinkAt(PlayState* play, int index) {
+    Player* p = (index == 0) ? GET_PLAYER(play) : sSlots[index].actor;
+    return (p != nullptr && p->actor.update != nullptr) ? p : nullptr;
+}
+
+const u32 kCarryBusyFlags = PLAYER_STATE1_DEAD | PLAYER_STATE1_CHARGING_SPIN_ATTACK | PLAYER_STATE1_HANGING_OFF_LEDGE |
+                            PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_JUMPING | PLAYER_STATE1_FREEFALL |
+                            PLAYER_STATE1_FIRST_PERSON | PLAYER_STATE1_CLIMBING_LADDER | PLAYER_STATE1_CARRYING_ACTOR |
+                            PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_ON_HORSE | PLAYER_STATE1_IN_WATER |
+                            PLAYER_STATE1_TALKING | PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_LOADING |
+                            PLAYER_STATE1_DAMAGED;
+
+bool FreeToCarryOrBeCarried(PlayState* play, Player* p, int index) {
+    return sCarry[index].mode == CARRY_NONE && !(p->stateFlags1 & kCarryBusyFlags) && p->heldActor == nullptr &&
+           p->actor.parent == nullptr && Player_GetExplosiveHeld(p) < 0 && !(index >= 1 && sSlots[index].menuOpen);
+}
+
+// Offer the nearest other player in front of `carrier` as something it can lift with A. Called
+// just before the carrier's player code runs (Player 1: at the end of the previous frame).
+void OfferOtherPlayers(PlayState* play, Player* carrier) {
+    int ci = LinkIndex(play, carrier);
+    if (ci < 0 || !FreeToCarryOrBeCarried(play, carrier, ci) || play->csCtx.state != CS_STATE_IDLE) {
+        return;
+    }
+    int players = PlayerCount();
+    for (int ti = 0; ti < players && ti < COOP_MAX_PLAYERS; ti++) {
+        Player* t = (ti == ci) ? nullptr : LinkAt(play, ti);
+        if (t == nullptr || !FreeToCarryOrBeCarried(play, t, ti) || !(t->actor.bgCheckFlags & 1)) {
+            continue;
+        }
+        if (ti == 0 && (Player_InCsMode(play) || play->msgCtx.msgMode != MSGMODE_NONE)) {
+            continue;
+        }
+        if (Math_Vec3f_DistXZ(&carrier->actor.world.pos, &t->actor.world.pos) >= 50.0f ||
+            fabsf(t->actor.world.pos.y - carrier->actor.world.pos.y) >= 20.0f) {
+            continue;
+        }
+        s16 yawToward = Math_Vec3f_Yaw(&carrier->actor.world.pos, &t->actor.world.pos);
+        s32 yawDiff = ABS((s16)(yawToward - carrier->actor.shape.rot.y));
+        if (carrier->interactRangeActor != nullptr && carrier->interactRangeActor != &t->actor &&
+            carrier->getItemDirection <= yawDiff) {
+            continue; // something else in front is a better match
+        }
+        if (yawDiff >= 0x6000) {
+            continue;
+        }
+        carrier->getItemId = GI_NONE;
+        carrier->interactRangeActor = &t->actor;
+        carrier->getItemDirection = yawDiff;
+    }
+}
+
+const Input* InputForIndex(PlayState* play, int index) {
+    return &play->state.input[index];
+}
+
+void LandFromCarry(PlayState* play, Player* t, CarryState& c) {
+    c.mode = CARRY_NONE;
+    c.timer = 0;
+    t->actor.speedXZ = 0.0f;
+    t->actor.velocity.x = t->actor.velocity.y = t->actor.velocity.z = 0.0f;
+    t->linearVelocity = 0.0f;
+    t->yaw = t->actor.shape.rot.y;
+    play->func_11D54(t, play); // back to standing
+}
+
+// Returns true when this Link is being carried or is in the air after being let go; its own
+// update is skipped for that frame.
+bool UpdateCarriedLink(PlayState* play, Player* t) {
+    int index = LinkIndex(play, t);
+    if (index < 0) {
+        return false;
+    }
+    CarryState& c = sCarry[index];
+    Actor* parent = t->actor.parent;
+    bool held = parent != nullptr && parent->id == ACTOR_PLAYER && ((Player*)parent)->heldActor == &t->actor;
+
+    if (held) {
+        Player* carrier = (Player*)parent;
+        if (c.mode != CARRY_HELD) {
+            c.mode = CARRY_HELD;
+            Player_PlaySfx(&t->actor, NA_SE_VO_LI_DAMAGE_S);
+        }
+        // The carrier's draw puts this Link in its hands; face the same way and stay still.
+        t->actor.speedXZ = 0.0f;
+        t->actor.velocity.x = t->actor.velocity.y = t->actor.velocity.z = 0.0f;
+        t->linearVelocity = 0.0f;
+        t->actor.shape.rot.y = t->actor.world.rot.y = t->yaw = carrier->actor.shape.rot.y;
+
+        // A: wriggle free and hop down behind the carrier.
+        if (CHECK_BTN_ALL(InputForIndex(play, index)->press.button, BTN_A) &&
+            !(index >= 1 && sSlots[index].menuOpen)) {
+            Player_DetachHeldActor(play, carrier);
+            t->actor.parent = nullptr;
+            t->actor.world.rot.y = carrier->actor.shape.rot.y + 0x8000;
+            t->actor.speedXZ = 3.0f;
+            t->actor.velocity.y = 6.0f;
+            c.mode = CARRY_FLYING;
+            c.timer = 0;
+            Player_PlaySfx(&t->actor, NA_SE_PL_JUMP);
+        }
+        return true;
+    }
+
+    if (c.mode == CARRY_HELD) {
+        // Let go: thrown (the carrier set speed and direction) or set down (no speed).
+        t->actor.parent = nullptr;
+        c.mode = CARRY_FLYING;
+        c.timer = 0;
+    }
+    if (c.mode == CARRY_FLYING) {
+        c.timer++;
+        t->actor.gravity = -1.2f;
+        t->actor.minVelocityY = -20.0f;
+        Actor_MoveXZGravity(&t->actor);
+        Actor_UpdateBgCheckInfo(play, &t->actor, 26.0f, 14.0f, 50.0f, 0x1D);
+        bool landed = (t->actor.bgCheckFlags & 1) && t->actor.velocity.y <= 0.0f && c.timer > 1;
+        bool water = (t->actor.bgCheckFlags & 0x20) != 0;
+        if (landed || water || c.timer > 60) {
+            if (landed) {
+                Player_PlaySfx(&t->actor, NA_SE_PL_LAND);
+            }
+            LandFromCarry(play, t, c);
+            return landed && !water; // in water or after a long fall the player code takes over now
+        }
+        return true;
+    }
+    return false;
+}
+
+// A carrier is leaving (knocked out or gone): drop whoever it held.
+void DropCarried(Player* carrier) {
+    Actor* held = carrier->heldActor;
+    if (held != nullptr && held->id == ACTOR_PLAYER && held->parent == &carrier->actor) {
+        held->parent = nullptr;
+        carrier->heldActor = nullptr;
+        carrier->actor.child = nullptr;
     }
 }
 
@@ -1171,6 +1338,13 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     input->cur.button &= ~BTN_START;
     input->press.button &= ~BTN_START;
 
+    // Being carried (or flying after being thrown): the carrier is in charge this frame.
+    if (UpdateCarriedLink(play, p)) {
+        s.lostTimer = 0;
+        return;
+    }
+    OfferOtherPlayers(play, p); // lets this Link lift another player with A
+
     // Damage: the player code plays the hit reaction but doesn't touch the shared hearts for
     // non-main Links, so keep this Link's own health here.
     s16 pendingDamage = (p->cylinder.base.acFlags & AC_HIT) ? p->actor.colChkInfo.damage : 0;
@@ -1235,7 +1409,9 @@ void CoopPlayer_Destroy(Actor* actor, PlayState* play) {
     int slot = SlotForActor(actor);
 
     NameTag_RemoveAllForActor(actor);
+    DropCarried(p);
     if (slot >= 0) {
+        sCarry[slot] = {};
         KillOwnedActors(slot);
         sSlots[slot].menuOpen = false;
     }
@@ -1265,6 +1441,7 @@ void OnPlayerUpdate() {
         return;
     }
     sSceneFrames++;
+    OfferOtherPlayers(play, p1); // lets Player 1 lift another player with A next frame
 
     if (sTaggedP1 != &p1->actor) {
         sTaggedP1 = &p1->actor;
@@ -1297,6 +1474,9 @@ void OnPlayDestroyed() {
     // All actors (and their name tags) are gone with the old scene.
     sOwnedCount = 0;
     sOwnerDepth = 0;
+    for (CarryState& c : sCarry) {
+        c = {};
+    }
     sOwnerSlot = 0;
     for (Slot& s : sSlots) {
         s.menuOpen = false;
@@ -1456,6 +1636,13 @@ extern "C" u8 CouchCoop_GetInputYawOverride(s16* yaw) {
     }
     *yaw = sCam.yaw;
     return 1;
+}
+
+extern "C" u8 CouchCoop_UpdateCarried(PlayState* play, Player* player) {
+    if (!Active() || player == nullptr || SlotForActor(player) >= 1) {
+        return 0; // extra Links handle this in their own update
+    }
+    return UpdateCarriedLink(play, player) ? 1 : 0;
 }
 
 extern "C" u8 CouchCoop_ItemsSwappedIn(void) {

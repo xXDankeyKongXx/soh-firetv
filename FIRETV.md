@@ -69,6 +69,9 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   with the stick, then press a C button or a D-pad direction to put the highlighted item there (again to take it off).
   **Warp to P1** brings them back to Player 1; **B** or **Start** closes. Their Link stands still while it's open.
   Choices are saved per player (`gCoop.P<n>.Items`).
+- **Carrying each other:** walk up to another player, face them and press **A** to lift them overhead, like a pot.
+  Press **A** again to throw them (while moving) or set them down (standing still). The player being carried can
+  press **A** to wriggle free. Players 2–4 can carry Player 1 too.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
   (in their tunic color) and hearts. While it's open, players 2–4 can still press Start and set their own items.
 - Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),

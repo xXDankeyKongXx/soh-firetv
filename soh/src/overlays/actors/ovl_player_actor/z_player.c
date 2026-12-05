@@ -12395,6 +12395,11 @@ void Player_Update(Actor* thisx, PlayState* play) {
     Input sp44;
     Actor* dog;
 
+    // SOH [Couch co-op] carried or thrown by another player: they're in charge this frame
+    if (CouchCoop_UpdateCarried(play, this)) {
+        return;
+    }
+
     if (Player_UpdateNoclip(this, play)) {
         if (gSaveContext.dogParams < 0) {
             // Disable object dependency to prevent losing dog in scenes other than market

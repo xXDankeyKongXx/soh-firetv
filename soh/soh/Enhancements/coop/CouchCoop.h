@@ -67,6 +67,11 @@ void CouchCoop_EndStockHud(PlayState* play);
 // to their own camera. Returns 1 and sets *yaw when overriding.
 u8 CouchCoop_GetInputYawOverride(s16* yaw);
 
+// ---- Carrying each other --------------------------------------------------------------------
+// Called at the start of Player 1's Player_Update. Returns 1 while Player 1 is being carried by
+// another player or is flying after being thrown; the rest of the update is skipped.
+u8 CouchCoop_UpdateCarried(PlayState* play, Player* player);
+
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into
 // gSaveContext.equips so the normal item code runs for it.
