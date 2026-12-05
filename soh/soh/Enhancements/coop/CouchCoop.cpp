@@ -914,43 +914,107 @@ void UpdateRevives(PlayState* play) {
 }
 
 // ---- Character skins --------------------------------------------------------------------------
-// Young Link can be drawn as Saria, Mido or Malon (per player: gCoop.P<n>.ChildModel). The Link
-// underneath still runs as normal (sword, collisions, carrying); only what's drawn changes: the
-// character's own skeleton with its standing or walking animation, lying flat when downed.
+// Young Link can look like Saria, Mido or Malon (per player: gCoop.P<n>.ChildModel). The character
+// is put on Link's own skeleton: Link is drawn as usual except his body pieces, so his animations,
+// hands, sword, shield, items and masks all stay, and the character's body pieces are drawn on
+// Link's matching joints (thighs on thighs, head on head...). Character pieces with no Link
+// counterpart (Malon's dress) hang from their parent in the character's own resting pose.
+
+struct SkinLimbRole {
+    const char* dl;  // part of the character's display list name
+    u8 linkLimb;     // PLAYER_LIMB_* it follows
+    bool draw;       // false: only placed (hands: Link's hands, which hold the weapons, are drawn instead)
+};
 
 struct SkinDef {
     const char* id;
     const char* skeleton;
-    const char* idleAnim;
-    const char* walkAnim; // nullptr: idle while moving too
-    f32 walkSpeedRef;     // Link's speed that matches the walk animation at normal speed
-    bool flex;            // drawn like EnSa/EnMd (flex) or like EnMa1 (skeleton)
+    const char* restAnim; // pose for the pieces that don't follow Link
+    SkinLimbRole roles[20];
     const char* eyes[3];  // open, half, closed
     u8 eyeSegs[2];        // segments that take the eye texture (0 = unused)
     const char* mouth;
     u8 mouthSeg;
 };
 
+#define SKIN_LEGS(waist, rThigh, rShin, rFoot, lThigh, lShin, lFoot)                                         \
+    { waist, PLAYER_LIMB_WAIST, true }, { rThigh, PLAYER_LIMB_R_THIGH, true }, { rShin, PLAYER_LIMB_R_SHIN, true }, \
+        { rFoot, PLAYER_LIMB_R_FOOT, true }, { lThigh, PLAYER_LIMB_L_THIGH, true },                         \
+        { lShin, PLAYER_LIMB_L_SHIN, true }, { lFoot, PLAYER_LIMB_L_FOOT, true }
+
 const SkinDef kSkins[] = {
-    { "saria", gSariaSkel, gSariaWaitArmsToSideAnim, gSariaRunAnim, 6.0f, true,
-      { gSariaEyeOpenTex, gSariaEyeHalfTex, gSariaEyeClosedTex }, { 0x08, 0x09 }, gSariaMouthClosed2Tex, 0x0A },
-    { "mido", gMidoSkel, gMidoHandsOnHipsIdleAnim, gMidoWalkingAnim, 3.0f, true,
-      { gMidoEyeOpenTex, gMidoEyeHalfTex, gMidoEyeClosedTex }, { 0x08, 0 }, nullptr, 0 },
-    { "malon", gMalonChildSkel, gMalonChildIdleAnim, nullptr, 1.0f, false,
-      { gMalonChildEyeOpenTex, gMalonChildEyeHalfTex, gMalonChildEyeClosedTex }, { 0x08, 0 },
-      gMalonChildNeutralMouthTex, 0x09 },
+    { "saria",
+      gSariaSkel,
+      gSariaWaitArmsToSideAnim,
+      { SKIN_LEGS("gSariaWaistDL", "gSariaRightThighDL", "gSariaRightShinDL", "gSariaRightFootDL",
+                  "gSariaLeftThighDL", "gSariaLeftShinDL", "gSariaLeftFootDL"),
+        { "gSariaChestDL", PLAYER_LIMB_TORSO, true },
+        { "gSariaHeadDL", PLAYER_LIMB_HEAD, true },
+        { "gSariaRightShoulderDL", PLAYER_LIMB_R_SHOULDER, true },
+        { "gSariaRightArmDL", PLAYER_LIMB_R_FOREARM, true },
+        { "gSariaRightHand", PLAYER_LIMB_R_HAND, false },
+        { "gSariaLeftShoulderDL", PLAYER_LIMB_L_SHOULDER, true },
+        { "gSariaLeftArmDL", PLAYER_LIMB_L_FOREARM, true },
+        { "gSariaLeftHandDL", PLAYER_LIMB_L_HAND, false } },
+      { gSariaEyeOpenTex, gSariaEyeHalfTex, gSariaEyeClosedTex },
+      { 0x08, 0x09 },
+      gSariaMouthClosed2Tex,
+      0x0A },
+    { "mido",
+      gMidoSkel,
+      gMidoHandsOnHipsIdleAnim,
+      { SKIN_LEGS("gMidoWaistDL", "gMidoRightThighDL", "gMidoRightLegDL", "gMidoRightFootDL", "gMidoLeftThighDL",
+                  "gMidoLeftLegDL", "gMidoLeftFootDL"),
+        { "gMidoTorsoDL", PLAYER_LIMB_TORSO, true },
+        { "gMidoHeadDL", PLAYER_LIMB_HEAD, true },
+        { "gMidoRightUpperArmDL", PLAYER_LIMB_R_SHOULDER, true },
+        { "gMidoRightForearmDL", PLAYER_LIMB_R_FOREARM, true },
+        { "gMidoRightHandDL", PLAYER_LIMB_R_HAND, false },
+        { "gMidoLeftUpperArmDL", PLAYER_LIMB_L_SHOULDER, true },
+        { "gMidoLeftForearmDL", PLAYER_LIMB_L_FOREARM, true },
+        { "gMidoLeftHandDL", PLAYER_LIMB_L_HAND, false } },
+      { gMidoEyeOpenTex, gMidoEyeHalfTex, gMidoEyeClosedTex },
+      { 0x08, 0 },
+      nullptr,
+      0 },
+    { "malon",
+      gMalonChildSkel,
+      gMalonChildIdleAnim,
+      { { "gMalonChildDressUpperDL", PLAYER_LIMB_WAIST, true },
+        { "gMalonChildRightThighDL", PLAYER_LIMB_R_THIGH, true },
+        { "gMalonChildRightShinDL", PLAYER_LIMB_R_SHIN, true },
+        { "gMalonChildRightFoorDL", PLAYER_LIMB_R_FOOT, true }, // sic: the game's own name
+        { "gMalonChildLeftThighDL", PLAYER_LIMB_L_THIGH, true },
+        { "gMalonChildLeftShinDL", PLAYER_LIMB_L_SHIN, true },
+        { "gMalonChildLeftFootDL", PLAYER_LIMB_L_FOOT, true },
+        { "gMalonChildChestDL", PLAYER_LIMB_TORSO, true },
+        { "gMalonChildHeadDL", PLAYER_LIMB_HEAD, true },
+        { "gMalonChildRightShoulderDL", PLAYER_LIMB_R_SHOULDER, true },
+        { "gMalonChildRightArmDL", PLAYER_LIMB_R_FOREARM, true },
+        { "gMalonChildRightHandDL", PLAYER_LIMB_R_HAND, false },
+        { "gMalonChildLeftShoulderDL", PLAYER_LIMB_L_SHOULDER, true },
+        { "gMalonChildLeftArmDL", PLAYER_LIMB_L_FOREARM, true },
+        { "gMalonChildLeftHandDL", PLAYER_LIMB_L_HAND, false } },
+      { gMalonChildEyeOpenTex, gMalonChildEyeHalfTex, gMalonChildEyeClosedTex },
+      { 0x08, 0 },
+      gMalonChildNeutralMouthTex,
+      0x09 },
 };
 
 struct SkinState {
     int def = -1;
     bool ready = false;
-    SkelAnime skel;
-    const char* anim = nullptr;
-    u32 lastFrame = 0xFFFFFFFF;
+    SkelAnime skel; // the character's own skeleton in its resting pose
     s16 blinkTimer = 40;
     u8 eye = 0;
+    u32 lastFrame = 0xFFFFFFFF;
 };
 SkinState sSkins[COOP_MAX_PLAYERS]; // by player index
+
+// Link's joint matrices, captured while his skeleton is drawn (see CouchCoop_SkinLimb).
+bool sSkinCapturing = false;
+MtxF sLinkLimbMtx[PLAYER_LIMB_MAX];
+bool sLinkLimbSeen[PLAYER_LIMB_MAX];
 
 int SkinFor(PlayState* play, int index) {
     if (LINK_IS_ADULT) {
@@ -965,52 +1029,33 @@ int SkinFor(PlayState* play, int index) {
     return -1;
 }
 
-// Whether `p` is drawn as a skin right now (falls back to Link for cutscenes and item gets).
 int ActiveSkin(PlayState* play, Player* p) {
     if (!Active() || play == nullptr) {
         return -1;
     }
     int index = LinkIndex(play, p);
-    if (index < 0) {
-        return -1;
-    }
-    if ((p->stateFlags1 & (PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_IN_ITEM_CS)) ||
-        (index == 0 && play->csCtx.state != CS_STATE_IDLE) ||
-        (index == 0 && (p->stateFlags1 & PLAYER_STATE1_FIRST_PERSON))) { // Player 1 looking through their eyes
-        return -1;
+    if (index < 0 || (index == 0 && (p->stateFlags1 & PLAYER_STATE1_FIRST_PERSON))) {
+        return -1; // Player 1 looking through their own eyes: Link's draw hides him
     }
     return SkinFor(play, index);
 }
 
-void AnimateSkin(PlayState* play, Player* p, int index, int def) {
+void PrepareSkin(PlayState* play, int index, int def) {
     SkinState& st = sSkins[index];
     const SkinDef& d = kSkins[def];
     if (!st.ready || st.def != def) {
         // Tables come from the scene's heap, so this runs again after every scene change.
-        SkelAnime_InitFlex(play, &st.skel, (FlexSkeletonHeader*)d.skeleton, (AnimationHeader*)d.idleAnim, nullptr,
+        SkelAnime_InitFlex(play, &st.skel, (FlexSkeletonHeader*)d.skeleton, (AnimationHeader*)d.restAnim, nullptr,
                            nullptr, 0);
         st.def = def;
         st.ready = true;
-        st.anim = d.idleAnim;
         st.lastFrame = 0xFFFFFFFF;
     }
     if (st.lastFrame == play->gameplayFrames) {
-        return; // split screen draws twice a frame; animate once
+        return; // split screen draws twice a frame
     }
     st.lastFrame = play->gameplayFrames;
-
-    bool moving = d.walkAnim != nullptr && p->linearVelocity > 1.0f && (p->actor.bgCheckFlags & 1) &&
-                  !sDown[index].down && sCarry[index].mode == CARRY_NONE;
-    const char* want = moving ? d.walkAnim : d.idleAnim;
-    if (want != st.anim) {
-        st.anim = want;
-        Animation_Change(&st.skel, (AnimationHeader*)want, 1.0f, 0.0f,
-                         Animation_GetLastFrame((AnimationHeader*)want), ANIMMODE_LOOP, -4.0f);
-    }
-    st.skel.playSpeed = moving ? std::clamp(p->linearVelocity / d.walkSpeedRef, 0.5f, 2.5f) : 1.0f;
     SkelAnime_Update(&st.skel);
-
-    // Blink now and then.
     if (--st.blinkTimer <= 0) {
         st.eye++;
         if (st.eye > 2) {
@@ -1020,6 +1065,18 @@ void AnimateSkin(PlayState* play, Player* p, int index, int def) {
             st.blinkTimer = 1;
         }
     }
+}
+
+const SkinLimbRole* RoleOf(const SkinDef& d, const char* dl) {
+    if (dl == nullptr) {
+        return nullptr;
+    }
+    for (const SkinLimbRole& r : d.roles) {
+        if (r.dl != nullptr && strstr(dl, r.dl) != nullptr) {
+            return &r;
+        }
+    }
+    return nullptr;
 }
 
 // ---- Split screen (2 players) ------------------------------------------------------------------
@@ -1645,20 +1702,61 @@ static void DrawRevivePrompts(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-// Draws `p` as its skin (the matrix is already at the actor, from Actor_Draw).
+// Walks the character's skeleton in draw order (like SkelAnime_DrawFlex), putting each piece on its
+// Link joint, or on its parent in the resting pose.
+static void DrawSkinLimb(PlayState* play, const SkinDef& d, void** limbs, Vec3s* joints, int limbIndex, Mtx** mtx) {
+    StandardLimb* limb = (StandardLimb*)SEGMENTED_TO_VIRTUAL(limbs[limbIndex]);
+    const char* dl = (const char*)limb->dList;
+    const SkinLimbRole* role = RoleOf(d, dl);
+
+    Matrix_Push();
+    if (role != nullptr && sLinkLimbSeen[role->linkLimb]) {
+        Matrix_Put(&sLinkLimbMtx[role->linkLimb]);
+    } else if (limbIndex == 0 && sLinkLimbSeen[PLAYER_LIMB_ROOT]) {
+        Matrix_Put(&sLinkLimbMtx[PLAYER_LIMB_ROOT]);
+    } else {
+        Vec3f pos = { (f32)limb->jointPos.x, (f32)limb->jointPos.y, (f32)limb->jointPos.z };
+        Matrix_TranslateRotateZYX(&pos, &joints[limbIndex + 1]);
+    }
+    if (dl != nullptr) {
+        MATRIX_TOMTX(*mtx);
+        if (role == nullptr || role->draw) {
+            OPEN_DISPS(play->state.gfxCtx);
+            gSPMatrix(POLY_OPA_DISP++, *mtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+            gSPDisplayList(POLY_OPA_DISP++, limb->dList);
+            CLOSE_DISPS(play->state.gfxCtx);
+        }
+        (*mtx)++;
+    }
+    if (limb->child != LIMB_DONE) {
+        DrawSkinLimb(play, d, limbs, joints, limb->child, mtx);
+    }
+    Matrix_Pop();
+    if (limb->sibling != LIMB_DONE) {
+        DrawSkinLimb(play, d, limbs, joints, limb->sibling, mtx);
+    }
+}
+
+// Draws the character's pieces on Link's joints captured during his draw just before.
 static void DrawSkin(PlayState* play, Player* p, int def) {
     int index = LinkIndex(play, p);
-    AnimateSkin(play, p, index, def);
+    PrepareSkin(play, index, def);
     SkinState& st = sSkins[index];
     const SkinDef& d = kSkins[def];
+    if (st.skel.skeleton == nullptr || st.skel.dListCount <= 0) {
+        return;
+    }
+
+    Mtx* mtx = (Mtx*)Graph_Alloc(play->state.gfxCtx, st.skel.dListCount * sizeof(Mtx));
+    Gfx* empty = (Gfx*)Graph_Alloc(play->state.gfxCtx, sizeof(Gfx));
+    gSPEndDisplayList(empty);
 
     OPEN_DISPS(play->state.gfxCtx);
-    Matrix_Push();
-    if (sDown[index].down) {
-        // Lying on their back: face up, head behind.
-        Matrix_Translate(0.0f, 300.0f, 0.0f, MTXMODE_APPLY);
-        Matrix_RotateX(-M_PI / 2, MTXMODE_APPLY);
-    }
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 255);
+    gSPSegment(POLY_OPA_DISP++, 0x0C, (uintptr_t)empty);
+    gSPSegment(POLY_OPA_DISP++, 0x0D, (uintptr_t)mtx); // the character's flex pieces stitch to each other through these
     const char* eye = d.eyes[st.eye];
     for (u8 seg : d.eyeSegs) {
         if (seg != 0) {
@@ -1668,14 +1766,10 @@ static void DrawSkin(PlayState* play, Player* p, int def) {
     if (d.mouth != nullptr) {
         gSPSegment(POLY_OPA_DISP++, d.mouthSeg, (uintptr_t)SEGMENTED_TO_VIRTUAL((void*)d.mouth));
     }
-    if (d.flex) {
-        func_80034BA0(play, &st.skel, nullptr, nullptr, &p->actor, 255);
-    } else {
-        Gfx_SetupDL_25Opa(play->state.gfxCtx);
-        SkelAnime_DrawSkeletonOpa(play, &st.skel, nullptr, nullptr, &p->actor);
-    }
-    Matrix_Pop();
     CLOSE_DISPS(play->state.gfxCtx);
+
+    Mtx* cursor = mtx;
+    DrawSkinLimb(play, d, st.skel.skeleton, st.skel.jointTable, 0, &cursor);
 }
 
 namespace {
@@ -2123,7 +2217,25 @@ extern "C" u8 CouchCoop_HasSkin(PlayState* play, Player* player) {
     return ActiveSkin(play, player) >= 0 ? 1 : 0;
 }
 
-extern "C" void CouchCoop_DrawSkin(PlayState* play, Player* player) {
+extern "C" void CouchCoop_BeginSkin(PlayState* play, Player* player) {
+    std::fill(std::begin(sLinkLimbSeen), std::end(sLinkLimbSeen), false);
+    sSkinCapturing = true;
+}
+
+extern "C" void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList) {
+    if (!sSkinCapturing || limbIndex <= 0 || limbIndex >= PLAYER_LIMB_MAX) {
+        return;
+    }
+    Matrix_Get(&sLinkLimbMtx[limbIndex]);
+    sLinkLimbSeen[limbIndex] = true;
+    // Keep Link's hands (they hold the sword, shield and items) and the sheath/shield on his back.
+    if (limbIndex != PLAYER_LIMB_L_HAND && limbIndex != PLAYER_LIMB_R_HAND && limbIndex != PLAYER_LIMB_SHEATH) {
+        *dList = nullptr;
+    }
+}
+
+extern "C" void CouchCoop_EndSkin(PlayState* play, Player* player) {
+    sSkinCapturing = false;
     int def = ActiveSkin(play, player);
     if (def >= 0) {
         DrawSkin(play, player, def);

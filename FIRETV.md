@@ -73,9 +73,10 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   Press **A** again to throw them (while moving) or set them down (standing still). The player being carried can
   press **A** to wriggle free. Players 2–4 can carry Player 1 too.
 - **Character models:** each player picks a model for Young Link and for Adult Link separately
-  (`gCoop.P<n>.ChildModel` / `AdultModel`). Young Link can be **Saria**, **Mido** or **Malon**, drawn with their own
-  skeleton and idle/walk animations (Malon only has an idle). Link still runs underneath: the sword, shield and
-  collisions work as before but aren't drawn, and cutscenes and item gets show Link. Downed skins lie flat.
+  (`gCoop.P<n>.ChildModel` / `AdultModel`). Young Link can be **Saria**, **Mido** or **Malon**. They're put on Young Link's own skeleton: Link is drawn
+  without his body pieces (his hands, sword, shield, items and masks stay), and the character's pieces are drawn on
+  his matching joints, so they use all of Link's animations. Pieces with no Link counterpart (Malon's dress) hang
+  from their parent in the character's resting pose.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name

@@ -12725,14 +12725,11 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH);
 
         if (coopSkin) {
-            // Run Link's draw for what it computes (sword collider, hands, feet, held things), drop
-            // what it drew, and draw the character instead.
-            Gfx* savedOpa = POLY_OPA_DISP;
-            Gfx* savedXlu = POLY_XLU_DISP;
+            // Link's own draw without his body pieces (hands, weapons and items stay), then the
+            // character's pieces on his joints.
+            CouchCoop_BeginSkin(play, this);
             Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
-            POLY_OPA_DISP = savedOpa;
-            POLY_XLU_DISP = savedXlu;
-            CouchCoop_DrawSkin(play, this);
+            CouchCoop_EndSkin(play, this);
         } else {
             Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
         }

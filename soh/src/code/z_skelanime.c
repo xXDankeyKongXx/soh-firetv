@@ -1,3 +1,4 @@
+#include "soh/Enhancements/coop/CouchCoop.h"
 #include "global.h"
 #include "vt.h"
 #include <string.h>
@@ -153,6 +154,7 @@ void SkelAnime_DrawFlexLimbLod(PlayState* play, s32 limbIndex, void** skeleton, 
 
     if ((overrideLimbDraw == NULL) || !overrideLimbDraw(play, limbIndex, &newDList, &pos, &rot, arg)) {
         Matrix_TranslateRotateZYX(&pos, &rot);
+        CouchCoop_SkinLimb(limbIndex, &newDList); // SOH [Couch co-op] character skins on Link's joints
         if (newDList != NULL) {
             MATRIX_TOMTX(*mtx);
             {
@@ -227,6 +229,7 @@ void SkelAnime_DrawFlexLod(PlayState* play, void** skeleton, Vec3s* jointTable, 
 
     if ((overrideLimbDraw == 0) || !overrideLimbDraw(play, 1, &newDList, &pos, &rot, arg)) {
         Matrix_TranslateRotateZYX(&pos, &rot);
+        CouchCoop_SkinLimb(1, &newDList); // SOH [Couch co-op]
         if (newDList != NULL) {
             MATRIX_TOMTX(mtx);
             gDPNoOpString(POLY_OPA_DISP++, "T5ST", 0);

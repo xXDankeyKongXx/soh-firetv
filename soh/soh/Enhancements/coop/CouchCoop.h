@@ -80,11 +80,14 @@ u8 CouchCoop_Player1Falls(PlayState* play, Player* player);
 void CouchCoop_FilterPlayer1Input(PlayState* play, Input* input);
 
 // ---- Character skins ------------------------------------------------------------------------
-// In Player_Draw: when a Link has a skin (Saria, Mido, Malon for Young Link), Link is still drawn
-// (that also places the sword collider, held things and feet) but into a display list that's thrown
-// away, and CouchCoop_DrawSkin draws the character instead.
+// Young Link as Saria, Mido or Malon. In Player_Draw, for a Link with a skin: BeginSkin, Link's own
+// draw (SkelAnime_DrawFlexLimbLod calls CouchCoop_SkinLimb for each limb, which records the joint
+// and hides Link's body pieces but not his hands or sheath), then EndSkin draws the character's
+// pieces on those joints.
 u8 CouchCoop_HasSkin(PlayState* play, Player* player);
-void CouchCoop_DrawSkin(PlayState* play, Player* player);
+void CouchCoop_BeginSkin(PlayState* play, Player* player);
+void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList);
+void CouchCoop_EndSkin(PlayState* play, Player* player);
 
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into

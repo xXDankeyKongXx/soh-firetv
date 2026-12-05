@@ -347,8 +347,8 @@ public class LauncherActivity extends Activity {
             for (int p = 0; p < players; p++) {
                 col.addView(coopPlayerSection(p));
             }
-            col.addView(text("Young Link can play as Saria, Mido or Malon (with their own walk and idle "
-                    + "animations; Link still swings the sword underneath). Installed Link model mods are listed "
+            col.addView(text("Young Link can play as Saria, Mido or Malon: they move with all of Young Link's "
+                    + "animations and use and show his sword, shield and items. Installed Link model mods are listed "
                     + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",
                     14, MUTED, false));
 
