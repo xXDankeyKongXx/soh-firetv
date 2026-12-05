@@ -609,6 +609,14 @@ bool FreeToCarryOrBeCarried(PlayState* play, Player* p, int index) {
            p->actor.parent == nullptr && Player_GetExplosiveHeld(p) < 0 && !(index >= 1 && sSlots[index].menuOpen);
 }
 
+// Downed players can be lifted too (they stay lying down while carried).
+bool CanBeLifted(PlayState* play, Player* t, int index) {
+    if (sCarry[index].mode != CARRY_NONE || t->actor.parent != nullptr) {
+        return false;
+    }
+    return sDown[index].down || FreeToCarryOrBeCarried(play, t, index);
+}
+
 // Offer the nearest other player in front of `carrier` as something it can lift with A. Called
 // just before the carrier's player code runs (Player 1: at the end of the previous frame).
 void OfferOtherPlayers(PlayState* play, Player* carrier) {
@@ -619,7 +627,7 @@ void OfferOtherPlayers(PlayState* play, Player* carrier) {
     int players = PlayerCount();
     for (int ti = 0; ti < players && ti < COOP_MAX_PLAYERS; ti++) {
         Player* t = (ti == ci) ? nullptr : LinkAt(play, ti);
-        if (t == nullptr || !FreeToCarryOrBeCarried(play, t, ti) || !(t->actor.bgCheckFlags & 1)) {
+        if (t == nullptr || !CanBeLifted(play, t, ti) || !(t->actor.bgCheckFlags & 1)) {
             continue;
         }
         if (ti == 0 && (Player_InCsMode(play) || play->msgCtx.msgMode != MSGMODE_NONE)) {
@@ -655,7 +663,9 @@ void LandFromCarry(PlayState* play, Player* t, CarryState& c) {
     t->actor.velocity.x = t->actor.velocity.y = t->actor.velocity.z = 0.0f;
     t->linearVelocity = 0.0f;
     t->yaw = t->actor.shape.rot.y;
-    play->func_11D54(t, play); // back to standing
+    if (!sDown[LinkIndex(play, t)].down) {
+        play->func_11D54(t, play); // back to standing (a downed player keeps lying there)
+    }
 }
 
 // Returns true when this Link is being carried or is in the air after being let go; its own
@@ -681,8 +691,8 @@ bool UpdateCarriedLink(PlayState* play, Player* t) {
         t->linearVelocity = 0.0f;
         t->actor.shape.rot.y = t->actor.world.rot.y = t->yaw = carrier->actor.shape.rot.y;
 
-        // A: wriggle free and hop down behind the carrier.
-        if (CHECK_BTN_ALL(InputForIndex(play, index)->press.button, BTN_A) &&
+        // A: wriggle free and hop down behind the carrier (not while down).
+        if (!sDown[index].down && CHECK_BTN_ALL(InputForIndex(play, index)->press.button, BTN_A) &&
             !(index >= 1 && sSlots[index].menuOpen)) {
             Player_DetachHeldActor(play, carrier);
             t->actor.parent = nullptr;
@@ -824,7 +834,8 @@ int ReviveTarget(PlayState* play, int reviver) {
     f32 bestDist = COOP_REVIVE_RANGE;
     int players = PlayerCount();
     for (int d = 0; d < players && d < COOP_MAX_PLAYERS; d++) {
-        Player* t = (d == reviver || !sDown[d].down) ? nullptr : LinkAt(play, d);
+        // Only someone lying on the ground: not while carried or in the air.
+        Player* t = (d == reviver || !sDown[d].down || sCarry[d].mode != CARRY_NONE) ? nullptr : LinkAt(play, d);
         if (t == nullptr || fabsf(t->actor.world.pos.y - r->actor.world.pos.y) > 40.0f) {
             continue;
         }
@@ -837,12 +848,28 @@ int ReviveTarget(PlayState* play, int reviver) {
     return best;
 }
 
-// Revivers hold A: keep that A away from their player code (no lifting or rolling meanwhile).
+// Next to a downed player, A means two things: a tap lifts them (like any carry), holding it revives
+// them. A is held back from the player code while it's down and handed over as a press when it's
+// released quickly.
+#define COOP_TAP_FRAMES 8 // released within 0.4 s = a tap
+s16 sAHeldFrames[COOP_MAX_PLAYERS];
+
 void FilterReviverInput(PlayState* play, int index, Input* input) {
-    if (ReviveTarget(play, index) >= 0) {
+    bool nearDowned = ReviveTarget(play, index) >= 0;
+    s16& held = sAHeldFrames[index];
+    if (!nearDowned && held == 0) {
+        return;
+    }
+    if (CHECK_BTN_ALL(input->cur.button, BTN_A)) {
+        held++;
         input->cur.button &= ~BTN_A;
         input->press.button &= ~BTN_A;
+        return;
     }
+    if (held > 0 && held <= COOP_TAP_FRAMES) {
+        input->press.button |= BTN_A; // tap: lift them
+    }
+    held = 0;
 }
 
 // Once per frame: count up while someone holds A next to a downed player.
@@ -1459,7 +1486,7 @@ static void DrawRevivePrompts(PlayState* play) {
         return (player == 0) ? (s16)((leftEdge + SCREEN_WIDTH / 2) / 2) : (s16)((SCREEN_WIDTH / 2 + rightEdge) / 2);
     };
 
-    const s16 boxW = 140, boxH = 36;
+    const s16 boxW = 140, boxH = 46;
     int stacked = 0;
     for (const Prompt& pr : prompts) {
         s16 cx = centerX(pr.reviver);
@@ -1475,6 +1502,8 @@ static void DrawRevivePrompts(PlayState* play) {
         Color_RGB8 tc = ColorSetting(pr.target, "Tunic", kDefaultTunic[pr.target]);
         labels.push_back({ (s16)(cx - (s16)line2.size() * 4), (s16)(y0 + 14), split ? tc : Color_RGB8{ 255, 255, 255 },
                           line2 });
+        std::string line3 = "Tap A to carry";
+        labels.push_back({ (s16)(cx - (s16)line3.size() * 4), (s16)(y0 + 24), { 170, 170, 170 }, line3 });
         // Progress bar.
         s16 bx0 = x0 + 10, bx1 = x0 + boxW - 10, by = y0 + boxH - 9;
         FillRect(&OVERLAY_DISP, bx0, by, bx1, by + 5, 60, 60, 60, 255);
@@ -1574,6 +1603,12 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     s.input = play->state.input[slot];
     Input* input = &s.input;
 
+    // Being carried (or flying after being thrown): the carrier is in charge this frame.
+    if (UpdateCarriedLink(play, p)) {
+        s.lostTimer = 0;
+        return;
+    }
+
     // Down: lie there until someone revives them.
     if (sDown[slot].down) {
         UpdateDowned(play, p);
@@ -1595,11 +1630,6 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     input->cur.button &= ~BTN_START;
     input->press.button &= ~BTN_START;
 
-    // Being carried (or flying after being thrown): the carrier is in charge this frame.
-    if (UpdateCarriedLink(play, p)) {
-        s.lostTimer = 0;
-        return;
-    }
     OfferOtherPlayers(play, p); // lets this Link lift another player with A
     FilterReviverInput(play, slot, input);
 
@@ -1740,6 +1770,9 @@ void OnPlayDestroyed() {
     }
     for (DownState& d : sDown) {
         d = {};
+    }
+    for (s16& h : sAHeldFrames) {
+        h = 0;
     }
     sOwnerSlot = 0;
     for (Slot& s : sSlots) {
@@ -1911,11 +1944,14 @@ extern "C" u8 CouchCoop_UpdateCarried(PlayState* play, Player* player) {
     if (!Active() || player == nullptr || SlotForActor(player) >= 1) {
         return 0; // extra Links handle this in their own update
     }
+    if (UpdateCarriedLink(play, player)) {
+        return 1;
+    }
     if (sDown[0].down) {
         UpdateDowned(play, player);
         return 1;
     }
-    return UpdateCarriedLink(play, player) ? 1 : 0;
+    return 0;
 }
 
 extern "C" u8 CouchCoop_Player1Falls(PlayState* play, Player* player) {

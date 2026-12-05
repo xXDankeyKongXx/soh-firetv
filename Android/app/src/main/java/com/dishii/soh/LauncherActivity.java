@@ -298,11 +298,13 @@ public class LauncherActivity extends Activity {
     }
 
     /** Builds the Co-op pane; focusTag (if set) is the row to focus after a rebuild. */
+    private List<ModInstaller.ModelMod> coopModels = new ArrayList<>();
+
     private void buildCoopPane(String focusTag) {
         LinearLayout col = column();
         col.addView(header("Couch co-op",
                 "Up to 4 players on this TV, one controller each. Player 1 keeps the camera, items and menus; "
-                + "the others fight alongside with sword and shield."));
+                + "the others fight alongside with their own items."));
 
         boolean on = SohConfig.getCVarInt("gCoop.Enabled", 0) == 1;
         int players = Math.max(2, Math.min(COOP_MAX, SohConfig.getCVarInt("gCoop.Players", 2)));
@@ -341,12 +343,22 @@ public class LauncherActivity extends Activity {
             col.addView(coopControllers);
             updateCoopControllers(players);
 
+            coopModels = hasStorage() ? ModInstaller.findModelMods() : new ArrayList<>();
             for (int p = 0; p < players; p++) {
                 col.addView(coopPlayerSection(p));
             }
+            if (coopModels.isEmpty()) {
+                col.addView(text("Character models: none installed. Link model mods (.o2r) from Browse mods "
+                        + "show up here so each player can pick one.", 14, MUTED, false));
+            } else {
+                col.addView(text("Character models: each player's pick is saved now; seeing them in the game "
+                        + "comes in the next update. Until then everyone uses the enabled model mod.",
+                        14, GOLD, false));
+            }
 
-            col.addView(text("Extra players: A jump/roll · B sword · R shield · Z target · Start = jump back to "
-                    + "Player 1. Anyone left behind or knocked out comes back next to Player 1 in a few seconds.",
+            col.addView(text("Extra players: A jump/roll/lift · B sword · R shield · Z target · C/D-pad their own "
+                    + "items · Start = their item menu (and Warp to P1). Out of hearts = down: tap A next to them "
+                    + "to carry them, hold A for 3 seconds to revive. Everyone down = game over.",
                     14, MUTED, false));
         } else {
             col.addView(text("Turn co-op on to set up 2–4 players: names over their heads, tunic and hair colors.",
@@ -404,6 +416,27 @@ public class LauncherActivity extends Activity {
                 cardParams());
         section.addView(colorRow("Hair", HAIR_NAMES, HAIR_COLORS,
                 SohConfig.getCVarInt(coopKey(p, "Hair"), DEFAULT_HAIR[p]), coopKey(p, "Hair"), null), cardParams());
+
+        // Character model, when Link model mods are installed.
+        if (!coopModels.isEmpty()) {
+            String[] names = new String[coopModels.size() + 1];
+            int[] values = new int[names.length];
+            names[0] = "Default";
+            String current = SohConfig.getCVarString(coopKey(p, "Model"), "");
+            int cur = 0;
+            for (int i = 0; i < coopModels.size(); i++) {
+                ModInstaller.ModelMod m = coopModels.get(i);
+                String ages = m.adult && m.child ? "" : (m.adult ? " · adult" : " · child");
+                names[i + 1] = m.name + ages + (m.enabled ? "" : " · off");
+                values[i + 1] = i + 1;
+                if (m.file.equals(current)) cur = i + 1;
+            }
+            values[0] = 0;
+            View modelRow = cycleRow("Model", names, values, cur,
+                    v -> SohConfig.setCVar(coopKey(p, "Model"), v == 0 ? "" : coopModels.get(v - 1).file));
+            modelRow.setTag("model" + p);
+            section.addView(modelRow, cardParams());
+        }
         return section;
     }
 

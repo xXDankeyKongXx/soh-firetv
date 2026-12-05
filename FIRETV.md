@@ -72,6 +72,10 @@ characters, shown over their head), a tunic color and a hair color. Settings are
 - **Carrying each other:** walk up to another player, face them and press **A** to lift them overhead, like a pot.
   Press **A** again to throw them (while moving) or set them down (standing still). The player being carried can
   press **A** to wriggle free. Players 2–4 can carry Player 1 too.
+- **Character models (in progress):** the Co-op screen lists installed Link model mods (.o2r/.zip archives with
+  `objects/object_link_boy` or `object_link_child`) and saves each player's pick as `gCoop.P<n>.Model` (the archive's
+  file name). Drawing each player with their own model in the game is the next step; until then everyone uses the
+  enabled model mod.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
   (in their tunic color) and hearts. While it's open, players 2–4 can still press Start and set their own items.
 - Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
@@ -80,7 +84,9 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   Player 2's half.
 - Extra players have their own health. **Downed, not out:** a player (Player 1 included) who runs out of hearts falls
   down while anyone else is still standing. Stand next to them and **hold A for 3 seconds** to revive them with half
-  their hearts; a "Hold A to revive" prompt with a progress bar shows when you're close enough. When everyone is down,
+  their hearts; a "Hold A to revive" prompt with a progress bar shows when you're close enough. **Tap A** instead to
+  pick them up (they stay lying down) and tap again to throw or set them down; reviving only works while they're
+  lying on the ground. When everyone is down,
   Player 1's normal death runs (a bottled fairy still saves them), then game over. Player 1 falls straight to the
   normal death when carrying a fairy, in water, or hanging from a ledge or ladder. Anyone who falls out of the level or ends up far behind is pulled back to
   Player 1.

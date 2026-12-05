@@ -417,6 +417,61 @@ final class ModInstaller {
         return false;
     }
 
+    /** An installed mod archive that replaces Link's model (adult and/or child). */
+    static final class ModelMod {
+        String file;      // archive file name, e.g. "MajorasLink.o2r" (what the co-op setting stores)
+        String name;      // the mod's name, for the menu
+        boolean adult, child, enabled;
+    }
+
+    /**
+     * Installed .o2r/.zip archives that contain Link's model (objects/object_link_boy or
+     * object_link_child, with or without the alt/ prefix). .otr archives use the MPQ format, which
+     * isn't read here, so they aren't listed.
+     */
+    static List<ModelMod> findModelMods() {
+        List<ModelMod> out = new ArrayList<>();
+        for (InstalledMod m : listInstalled()) {
+            List<File> files = new ArrayList<>();
+            collectLoadable(m.location, files);
+            for (File f : files) {
+                String lower = f.getName().toLowerCase(Locale.ROOT);
+                if (!lower.endsWith(".o2r") && !lower.endsWith(".zip")) continue;
+                boolean adult = false, child = false;
+                try (ZipFile zip = openZip(f)) {
+                    Enumeration<? extends ZipEntry> entries = zip.entries();
+                    while (entries.hasMoreElements() && !(adult && child)) {
+                        String e = entries.nextElement().getName().toLowerCase(Locale.ROOT);
+                        adult |= e.contains("objects/object_link_boy/");
+                        child |= e.contains("objects/object_link_child/");
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    continue;
+                }
+                if (!adult && !child) continue;
+                ModelMod mm = new ModelMod();
+                mm.file = f.getName();
+                mm.name = files.size() > 1 ? m.name + " (" + f.getName() + ")" : m.name;
+                mm.adult = adult;
+                mm.child = child;
+                mm.enabled = m.enabled;
+                out.add(mm);
+            }
+        }
+        return out;
+    }
+
+    private static void collectLoadable(File f, List<File> out) {
+        if (f.isDirectory()) {
+            File[] files = f.listFiles();
+            if (files == null) return;
+            Arrays.sort(files);
+            for (File c : files) collectLoadable(c, out);
+        } else if (isLoadable(f.getName())) {
+            out.add(f);
+        }
+    }
+
     /** Files the mod installer pulls out of downloads. */
     static boolean isModArchive(String name) {
         String n = name.toLowerCase(Locale.ROOT);
