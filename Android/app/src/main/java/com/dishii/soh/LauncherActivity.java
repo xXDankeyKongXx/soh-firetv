@@ -326,6 +326,16 @@ public class LauncherActivity extends Activity {
             col.addView(countRow, cardParams());
             if ("players".equals(focusTag)) focus = countRow;
 
+            if (players == 2) {
+                View splitRow = cycleRow("Split screen", new String[] { "On", "Off" }, new int[] { 1, 0 },
+                        SohConfig.getCVarInt("gCoop.SplitScreen", 1), v -> SohConfig.setCVar("gCoop.SplitScreen", v));
+                splitRow.setTag("split");
+                col.addView(splitRow, cardParams());
+                col.addView(text("Split screen: Player 1 on the left, Player 2 on the right, each with their own "
+                        + "camera and HUD. The game draws everything twice, so it runs a bit slower. With 3–4 "
+                        + "players everyone shares one screen.", 13, MUTED, false));
+            }
+
             coopControllers = text("", 14, MUTED, false);
             coopControllers.setPadding(dp(4), dp(2), dp(4), dp(10));
             col.addView(coopControllers);

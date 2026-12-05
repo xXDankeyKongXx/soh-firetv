@@ -3046,7 +3046,7 @@ void func_800315AC(PlayState* play, ActorContext* actorCtx) {
             }
 
             if ((HREG(64) != 1) || ((HREG(65) != -1) && (HREG(65) != HREG(66))) || (HREG(69) == 0)) {
-                if (actor->sfx != 0) {
+                if (actor->sfx != 0 && gCouchCoopViewPass != 1) { // SOH [Couch co-op] once per frame
                     func_80030ED8(actor);
                 }
             }
@@ -3074,6 +3074,9 @@ void func_800315AC(PlayState* play, ActorContext* actorCtx) {
                 }
             }
 
+            // SOH [Couch co-op] in Player 1's half, remember whether Player 2's half just drew this actor
+            u8 drawnInPlayer2Half = (gCouchCoopViewPass == 2) && actor->isDrawn;
+
             actor->isDrawn = false;
 
             if ((HREG(64) != 1) || ((HREG(65) != -1) && (HREG(65) != HREG(66))) || (HREG(71) == 0)) {
@@ -3096,6 +3099,12 @@ void func_800315AC(PlayState* play, ActorContext* actorCtx) {
                 }
             }
 
+            // SOH [Couch co-op] actors on screen in either half keep updating (enemies next to Player 2
+            // don't freeze just because they're off Player 1's screen)
+            if (drawnInPlayer2Half) {
+                actor->flags |= ACTOR_FLAG_INSIDE_CULLING_VOLUME;
+            }
+
             actor = actor->next;
         }
     }
@@ -3111,7 +3120,7 @@ void func_800315AC(PlayState* play, ActorContext* actorCtx) {
     if ((HREG(64) != 1) || (HREG(72) != 0)) {
         if (play->actorCtx.lensActive) {
             Actor_DrawLensActors(play, invisibleActorCounter, invisibleActors);
-            if ((play->csCtx.state != CS_STATE_IDLE) || Player_InCsMode(play)) {
+            if (gCouchCoopViewPass != 1 && ((play->csCtx.state != CS_STATE_IDLE) || Player_InCsMode(play))) {
                 Actor_DisableLens(play);
             }
         }
@@ -3123,12 +3132,14 @@ void func_800315AC(PlayState* play, ActorContext* actorCtx) {
         Lights_DrawGlow(play);
     }
 
-    if ((HREG(64) != 1) || (HREG(75) != 0)) {
-        TitleCard_Draw(play, &actorCtx->titleCtx);
-    }
+    if (gCouchCoopViewPass != 1) { // SOH [Couch co-op] screen-wide, drawn once in Player 1's pass
+        if ((HREG(64) != 1) || (HREG(75) != 0)) {
+            TitleCard_Draw(play, &actorCtx->titleCtx);
+        }
 
-    if ((HREG(64) != 1) || (HREG(76) != 0)) {
-        CollisionCheck_DrawCollision(play, &play->colChkCtx);
+        if ((HREG(64) != 1) || (HREG(76) != 0)) {
+            CollisionCheck_DrawCollision(play, &play->colChkCtx);
+        }
     }
 
     CLOSE_DISPS(play->state.gfxCtx);

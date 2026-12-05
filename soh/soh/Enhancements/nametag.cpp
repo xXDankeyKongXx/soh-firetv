@@ -1,6 +1,7 @@
 #include "nametag.h"
 #include <libultraship/bridge.h>
 #include <vector>
+#include <cstring>
 #include <algorithm>
 #include "soh/frame_interpolation.h"
 #include "soh/Enhancements/custom-message/CustomMessageInterfaceAddon.h"
@@ -94,9 +95,12 @@ void DrawNameTag(PlayState* play, const NameTag* nameTag) {
     Matrix_ReplaceRotation(&play->billboardMtxF);
     Matrix_Scale(scale * (CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0) ? -1 : 1), -scale, 1.0f, MTXMODE_APPLY);
     Matrix_Translate(-(float)nameTag->width / 2, -nameTag->height, 0, MTXMODE_APPLY);
-    Matrix_ToMtx(nameTag->mtx, (char*)__FILE__, __LINE__);
+    // A fresh matrix per draw: split-screen co-op draws the tags once for each half, each facing its
+    // own camera, in the same frame.
+    Mtx* mtx = (Mtx*)Graph_Alloc(play->state.gfxCtx, sizeof(Mtx));
+    Matrix_ToMtx(mtx, (char*)__FILE__, __LINE__);
 
-    nameTagDl.push_back(gsSPMatrix(nameTag->mtx, G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW));
+    nameTagDl.push_back(gsSPMatrix(mtx, G_MTX_PUSH | G_MTX_LOAD | G_MTX_MODELVIEW));
 
     // textbox
     nameTagDl.push_back(gsSPVertex(nameTag->vtx, 4, 0));
@@ -169,7 +173,11 @@ void DrawNameTags() {
     // End the display list buffer
     nameTagDl.push_back(gsSPEndDisplayList());
 
-    gSPDisplayList(POLY_XLU_DISP++, nameTagDl.data());
+    // Copy into this frame's graphics memory so a second draw in the same frame (split-screen co-op)
+    // doesn't overwrite the first one's commands.
+    Gfx* dl = (Gfx*)Graph_Alloc(gPlayState->state.gfxCtx, nameTagDl.size() * sizeof(Gfx));
+    memcpy(dl, nameTagDl.data(), nameTagDl.size() * sizeof(Gfx));
+    gSPDisplayList(POLY_XLU_DISP++, dl);
 
     CLOSE_DISPS(gPlayState->state.gfxCtx);
 }

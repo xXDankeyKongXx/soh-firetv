@@ -10,6 +10,7 @@
 #include "soh/Enhancements/nametag.h"
 #include "soh/Enhancements/cosmetics/CosmeticsEditor.h"
 #include "soh/ResourceManagerHelpers.h"
+#include "soh/OTRGlobals.h"
 
 extern "C" {
 #include "z64.h"
@@ -19,7 +20,16 @@ extern "C" {
 #include "soh/cvar_prefixes.h"
 #include "objects/object_link_boy/object_link_boy.h"
 #include "objects/object_link_child/object_link_child.h"
+#include "textures/parameter_static/parameter_static.h"
 extern PlayState* gPlayState;
+Gfx* Gfx_TextureIA8(Gfx* displayListHead, void* texture, s16 textureWidth, s16 textureHeight, s16 rectLeft,
+                    s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx, u16 dtdy);
+Gfx* Gfx_TextureI8(Gfx* displayListHead, void* texture, s16 textureWidth, s16 textureHeight, s16 rectLeft,
+                   s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx, u16 dtdy);
+extern const char* digitTextures[];   // rupee counter digits (z_parameter.c)
+extern const char* _gAmmoDigit0Tex[]; // ammo digits (z_parameter.c)
+int16_t OTRGetRectDimensionFromLeftEdge(float v);
+int16_t OTRGetRectDimensionFromRightEdge(float v);
 void Player_UseItem(PlayState* play, Player* player, s32 item);
 void Player_Draw(Actor* actor, PlayState* play);
 }
@@ -35,6 +45,7 @@ void Player_Draw(Actor* actor, PlayState* play);
 #define COOP_MAX_DROP 500.0f        // this far below Player 1 = fell, pulled back
 
 s32 gCouchCoopSpawningSlot = -1;
+u8 gCouchCoopViewPass = 0;
 
 namespace {
 
@@ -42,6 +53,7 @@ struct Slot {
     Player* actor = nullptr; // extra Link (players 2-4); null when not spawned
     Input input = {};        // this frame's input (static storage: the player code keeps a pointer)
     s16 health = 0;          // in 1/16 hearts, like gSaveContext.health
+    s16 magic = 0;           // like gSaveContext.magic (own meter; shown on the split-screen HUD)
     s16 koTimer = 0;         // frames until respawn after a knockout
     s16 lostTimer = 0;       // frames spent lost (no floor / far away)
     s8 tagState = -1;        // name tag color currently shown (0 normal, 1 low health)
@@ -262,6 +274,291 @@ bool Player1Ready(PlayState* play, Player* p1) {
            !(p1->stateFlags1 & (PLAYER_STATE1_LOADING | PLAYER_STATE1_DEAD | PLAYER_STATE1_IN_CUTSCENE));
 }
 
+// ---- Split screen (2 players) ------------------------------------------------------------------
+// Player 1 keeps the game's own camera in the left half; Player 2 gets a simple follow camera in the
+// right half. The whole world is drawn once per half (Play_Draw). Whenever the game needs the full
+// screen (pause menu, cutscenes, scene transitions, another camera taking over) it goes back to a
+// single view for that moment.
+
+bool sSplitThisFrame = false;   // decided at the start of Play_Draw
+bool sViewportSaved = false;
+Viewport sFullViewport;          // play->view's own viewport while split
+bool sInputYawOverride = false;  // Camera_GetInputDirYaw answers with Player 2's camera yaw
+
+struct FollowCamera {
+    Vec3f eye;
+    Vec3f at;
+    s16 yaw; // direction the camera looks (eye -> player), like Camera_GetInputDirYaw
+    bool valid = false;
+};
+FollowCamera sCam;
+
+bool SplitShown() {
+    return sSplitThisFrame && sCam.valid;
+}
+
+bool SplitWanted(PlayState* play) {
+    if (!Active() || PlayerCount() != 2 || !CVarGetInteger("gCoop.SplitScreen", 1)) {
+        return false;
+    }
+    // Player 2 on the field, or knocked out with a camera still in place.
+    Player* p2 = sSlots[1].actor;
+    bool p2Here = p2 != nullptr && p2->actor.update != nullptr;
+    if (!p2Here && !(sSlots[1].koTimer > 0 && sCam.valid)) {
+        return false;
+    }
+    if (gSaveContext.gameMode != GAMEMODE_NORMAL || play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0 ||
+        R_PAUSE_MENU_MODE != 0 || play->csCtx.state != CS_STATE_IDLE || Player_InCsMode(play) ||
+        play->transitionTrigger != TRANS_TRIGGER_OFF || play->transitionMode != TRANS_MODE_OFF ||
+        play->activeCamera != MAIN_CAM || play->gameOverCtx.state != GAMEOVER_INACTIVE ||
+        CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0)) {
+        return false;
+    }
+    return true;
+}
+
+// A third-person camera behind Player 2: follows their facing while they run (but doesn't swing
+// around when they run toward it), snaps behind them while Z is held, and stays out of walls.
+void UpdateFollowCamera(PlayState* play, Player* p, const Input* input) {
+    bool adult = LINK_IS_ADULT;
+    Vec3f focus = p->actor.world.pos;
+    focus.y += adult ? 58.0f : 42.0f;
+    f32 dist = adult ? 230.0f : 190.0f;
+    f32 lift = adult ? 70.0f : 55.0f;
+    s16 facing = p->actor.shape.rot.y;
+
+    if (!sCam.valid) {
+        sCam.yaw = facing;
+    } else if (input != nullptr && CHECK_BTN_ALL(input->cur.button, BTN_Z)) {
+        Math_ApproachS(&sCam.yaw, facing, 2, 0x1800);
+    } else if (p->linearVelocity > 2.0f && ABS((s16)(facing - sCam.yaw)) < 0x5800) {
+        Math_ApproachS(&sCam.yaw, facing, 14, 0x180);
+    }
+
+    Vec3f desired;
+    desired.x = focus.x - Math_SinS(sCam.yaw) * dist;
+    desired.y = focus.y + lift;
+    desired.z = focus.z - Math_CosS(sCam.yaw) * dist;
+
+    Vec3f hit;
+    CollisionPoly* poly = nullptr;
+    s32 bgId = 0;
+    if (BgCheck_CameraLineTest1(&play->colCtx, &focus, &desired, &hit, &poly, true, true, true, true, &bgId)) {
+        // Pull in front of the wall a little.
+        f32 dx = focus.x - hit.x, dy = focus.y - hit.y, dz = focus.z - hit.z;
+        f32 len = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (len > 1.0f) {
+            desired.x = hit.x + dx / len * 12.0f;
+            desired.y = hit.y + dy / len * 12.0f;
+            desired.z = hit.z + dz / len * 12.0f;
+        } else {
+            desired = hit;
+        }
+    }
+
+    if (!sCam.valid || Math_Vec3f_DistXYZ(&sCam.at, &focus) > 500.0f) {
+        sCam.eye = desired; // first frame or teleport: no swooping
+        sCam.at = focus;
+        sCam.valid = true;
+    } else {
+        sCam.eye.x += (desired.x - sCam.eye.x) * 0.4f;
+        sCam.eye.y += (desired.y - sCam.eye.y) * 0.4f;
+        sCam.eye.z += (desired.z - sCam.eye.z) * 0.4f;
+        sCam.at.x += (focus.x - sCam.at.x) * 0.5f;
+        sCam.at.y += (focus.y - sCam.at.y) * 0.5f;
+        sCam.at.z += (focus.z - sCam.at.z) * 0.5f;
+    }
+}
+
+// ---- Split-screen HUD -------------------------------------------------------------------------
+// Each half shows its player's B button, hearts and magic along the top (Player 2's mirrored) with
+// their C items underneath, and the rupee count in the bottom corner.
+
+struct StockHudAlphas {
+    u16 a, b, cLeft, cDown, cRight, health, magic, minimap;
+    s16 start;
+};
+StockHudAlphas sStockAlphas;
+
+const char* kHeartTextures[] = { gHeartEmptyTex, gHeartQuarterTex, gHeartHalfTex, gHeartThreeQuarterTex,
+                                 gHeartFullTex };
+
+s32 AmmoFor(u8 item) {
+    switch (item) {
+        case ITEM_STICK:
+        case ITEM_NUT:
+        case ITEM_BOMB:
+        case ITEM_BOMBCHU:
+        case ITEM_SLINGSHOT:
+        case ITEM_BEAN:
+            return AMMO(item);
+        case ITEM_BOW:
+        case ITEM_BOW_ARROW_FIRE:
+        case ITEM_BOW_ARROW_ICE:
+        case ITEM_BOW_ARROW_LIGHT:
+            return AMMO(ITEM_BOW);
+        default:
+            return -1;
+    }
+}
+
+void FillRect(Gfx** gfx, s16 x0, s16 y0, s16 x1, s16 y1, u8 r, u8 g, u8 b, u8 a) {
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineMode((*gfx)++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetPrimColor((*gfx)++, 0, 0, r, g, b, a);
+    gDPFillWideRectangle((*gfx)++, x0, y0, x1, y1);
+}
+
+void DrawButtonCircle(Gfx** gfx, s16 x, s16 y, s16 size, Color_RGB8 color, u8 alpha) {
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineMode((*gfx)++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor((*gfx)++, 0, 0, color.r, color.g, color.b, alpha);
+    *gfx = Gfx_TextureIA8(*gfx, (void*)gButtonBackgroundTex, 32, 32, x, y, size, size, (32 << 10) / size,
+                          (32 << 10) / size);
+}
+
+void DrawItemIcon(Gfx** gfx, u8 item, s16 x, s16 y, s16 size, u8 alpha) {
+    if (item >= ARRAY_COUNT(gItemIcons) || gItemIcons[item] == nullptr) {
+        return;
+    }
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineMode((*gfx)++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
+    gDPSetPrimColor((*gfx)++, 0, 0, 255, 255, 255, alpha);
+    gDPLoadTextureBlock((*gfx)++, gItemIcons[item], G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+                        G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
+                        G_TX_NOLOD);
+    gSPWideTextureRectangle((*gfx)++, x << 2, y << 2, (x + size) << 2, (y + size) << 2, G_TX_RENDERTILE, 0, 0,
+                            (32 << 10) / size, (32 << 10) / size);
+}
+
+// Small white digits (ammo); right-aligned so the last digit ends at `right`.
+void DrawSmallNumber(Gfx** gfx, s32 value, s16 right, s16 y, u8 r, u8 g, u8 b, u8 alpha) {
+    char buf[8];
+    int n = snprintf(buf, sizeof(buf), "%d", (int)std::clamp(value, 0, 999));
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineMode((*gfx)++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor((*gfx)++, 0, 0, r, g, b, alpha);
+    for (int i = 0; i < n; i++) {
+        s16 x = right - (n - i) * 6;
+        *gfx = Gfx_TextureIA8(*gfx, (void*)_gAmmoDigit0Tex[buf[i] - '0'], 8, 8, x, y, 8, 8, 1 << 10, 1 << 10);
+    }
+}
+
+// One player's HUD in one half. `right` mirrors the layout against the right edge.
+void DrawPlayerHud(PlayState* play, Gfx** gfx, int player, bool right, s16 edgeX, s16 health, s16 healthCapacity,
+                   s16 magic, bool hasMagic, bool itemsUsable) {
+    const StockHudAlphas& al = sStockAlphas;
+    const s16 margin = 10, top = 12;
+    const s16 bSize = 26, heart = 10, perRow = 10;
+    const s16 itemSize = 20, itemStep = 24;
+
+    // Mirroring helper: x positions are written for the left side and flipped for the right side.
+    auto X = [&](s16 offset, s16 width) -> s16 { return right ? (s16)(edgeX - offset - width) : (s16)(edgeX + offset); };
+
+    // B button (Player 1's B item; Player 2 swings the same sword).
+    u8 bAlpha = (u8)std::min<u16>(al.b, 255);
+    Color_RGB8 bColor = { 100, 255, 120 };
+    DrawButtonCircle(gfx, X(margin, bSize), top, bSize, bColor, bAlpha);
+    u8 bItem = gSaveContext.equips.buttonItems[0];
+    if (bItem != ITEM_NONE) {
+        DrawItemIcon(gfx, bItem, X(margin + 3, bSize - 6), top + 3, bSize - 6, bAlpha);
+    }
+
+    // Hearts, 10 per row.
+    s16 heartsLeft = margin + bSize + 6;
+    s16 hearts = (healthCapacity + 15) / 16;
+    u8 hAlpha = (u8)std::min<u16>(al.health, 255);
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineLERP((*gfx)++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, PRIMITIVE,
+                      ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+    gDPSetPrimColor((*gfx)++, 0, 0, 255, 70, 50, hAlpha);
+    gDPSetEnvColor((*gfx)++, 50, 40, 60, 255);
+    for (s16 i = 0; i < hearts; i++) {
+        s16 rem = std::clamp<s16>(health - i * 16, 0, 16);
+        s16 col = i % perRow, row = i / perRow;
+        *gfx = Gfx_TextureIA8(*gfx, (void*)kHeartTextures[rem / 4], 16, 16, X(heartsLeft + col * heart, heart),
+                              top + row * heart, heart, heart, (16 << 10) / heart, (16 << 10) / heart);
+    }
+    s16 rows = std::max<s16>(1, (hearts + perRow - 1) / perRow);
+    s16 y = top + rows * heart + 3;
+
+    // Magic: white frame, dark inside, green fill.
+    if (hasMagic && gSaveContext.magicCapacity > 0) {
+        u8 mAlpha = (u8)std::min<u16>(al.magic, 255);
+        s16 width = (gSaveContext.magicLevel >= 2) ? 96 : 64;
+        s16 x0 = X(heartsLeft, width);
+        FillRect(gfx, x0, y, x0 + width, y + 8, 255, 255, 255, mAlpha);
+        FillRect(gfx, x0 + 1, y + 1, x0 + width - 1, y + 7, 0, 0, 0, mAlpha);
+        s16 fill = (s16)((width - 4) * std::clamp<s32>(magic, 0, gSaveContext.magicCapacity) /
+                         std::max<s16>(gSaveContext.magicCapacity, 1));
+        if (fill > 0) {
+            s16 fx0 = right ? (s16)(x0 + width - 2 - fill) : (s16)(x0 + 2);
+            FillRect(gfx, fx0, y + 2, fx0 + fill, y + 6, 0, 200, 0, mAlpha);
+        }
+        y += 12;
+    }
+
+    // C items underneath (C-left, C-down, C-right; reversed on the mirrored side).
+    const u16 cAlphas[3] = { al.cLeft, al.cDown, al.cRight };
+    Color_RGB8 cColor = { 255, 160, 0 };
+    for (int i = 0; i < 3; i++) {
+        u8 a = (u8)std::min<u16>(cAlphas[i], 255);
+        if (!itemsUsable) {
+            a = a / 3; // Player 2 gets their own items in a later update; shown dimmed for now
+        }
+        s16 x = X(heartsLeft - 4 + i * itemStep, itemSize);
+        DrawButtonCircle(gfx, x, y, itemSize, cColor, a);
+        u8 item = gSaveContext.equips.buttonItems[i + 1];
+        if (item == ITEM_NONE) {
+            continue;
+        }
+        DrawItemIcon(gfx, item, x + 2, y + 2, itemSize - 4, a);
+        s32 ammo = AmmoFor(item);
+        if (ammo >= 0) {
+            DrawSmallNumber(gfx, ammo, x + itemSize + 2, y + itemSize - 6, 255, 255, 255, a);
+        }
+    }
+
+    // Rupees in the bottom corner.
+    u8 rAlpha = (u8)std::min<u16>(al.magic, 255);
+    s16 ry = SCREEN_HEIGHT - margin - 14;
+    char digits[8];
+    int n = snprintf(digits, sizeof(digits), "%d", (int)std::clamp<s32>(gSaveContext.rupees, 0, 9999));
+    s16 iconX = right ? (s16)(edgeX - margin - n * 8 - 14) : (s16)(edgeX + margin);
+    gDPPipeSync((*gfx)++);
+    gDPSetCombineMode((*gfx)++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor((*gfx)++, 0, 0, 200, 255, 100, rAlpha);
+    *gfx = Gfx_TextureIA8(*gfx, (void*)gRupeeCounterIconTex, 16, 16, iconX, ry, 12, 12, (16 << 10) / 12,
+                          (16 << 10) / 12);
+    gDPPipeSync((*gfx)++);
+    gDPSetPrimColor((*gfx)++, 0, 0, 255, 255, 255, rAlpha);
+    for (int i = 0; i < n; i++) {
+        *gfx = Gfx_TextureI8(*gfx, (void*)digitTextures[digits[i] - '0'], 8, 16, iconX + 14 + i * 8, ry - 1, 8, 14,
+                             1 << 10, (16 << 10) / 14);
+    }
+}
+
+void DrawSplitHud(PlayState* play) {
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+
+    s16 leftEdge = OTRGetRectDimensionFromLeftEdge(0.0f);
+    s16 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+
+    // Divider between the halves.
+    FillRect(&OVERLAY_DISP, SCREEN_WIDTH / 2 - 1, 0, SCREEN_WIDTH / 2 + 1, SCREEN_HEIGHT, 0, 0, 0, 255);
+
+    DrawPlayerHud(play, &OVERLAY_DISP, 0, false, leftEdge, gSaveContext.health, gSaveContext.healthCapacity,
+                  gSaveContext.magic, gSaveContext.magicLevel > 0, true);
+
+    const Slot& s2 = sSlots[1];
+    s16 p2Health = (s2.actor != nullptr) ? s2.health : 0;
+    DrawPlayerHud(play, &OVERLAY_DISP, 1, true, rightEdge, p2Health, MaxHealth(), s2.magic,
+                  gSaveContext.magicLevel > 0, false);
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 void CoopPlayer_Init(Actor* actor, PlayState* play);
 void CoopPlayer_Update(Actor* actor, PlayState* play);
 void CoopPlayer_Draw(Actor* actor, PlayState* play);
@@ -309,6 +606,7 @@ void CoopPlayer_Init(Actor* actor, PlayState* play) {
 
     Slot& s = sSlots[slot];
     s.health = MaxHealth();
+    s.magic = gSaveContext.magicCapacity;
     s.lostTimer = 0;
     s.input = {};
     s.tagState = 0;
@@ -346,7 +644,9 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     s8 invincibleBefore = p->invincibilityTimer;
     bool damagedBefore = (p->stateFlags1 & PLAYER_STATE1_DAMAGED) != 0;
 
+    sInputYawOverride = (slot == 1 && SplitShown()); // split screen: steer relative to own camera
     play->playerUpdate(p, play, input);
+    sInputYawOverride = false;
 
     bool tookHit = (invincibleBefore <= 0 && p->invincibilityTimer > 0) ||
                    (!damagedBefore && (p->stateFlags1 & PLAYER_STATE1_DAMAGED));
@@ -457,6 +757,7 @@ void OnPlayDestroyed() {
     }
     sTaggedP1 = nullptr;
     sSceneFrames = 0;
+    sCam.valid = false;
 }
 
 void OnGameFrame() {
@@ -491,6 +792,85 @@ extern "C" void CouchCoop_PrepareSpawnedActor(PlayState* play, Actor* actor) {
     actor->draw = CoopPlayer_Draw;
     actor->destroy = CoopPlayer_Destroy;
     sSlots[slot].actor = (Player*)actor;
+}
+
+extern "C" u8 CouchCoop_BeginFrame(PlayState* play) {
+    bool split = SplitWanted(play);
+    if (split && !sViewportSaved) {
+        sFullViewport = play->view.viewport;
+        sViewportSaved = true;
+    }
+    if (split) {
+        Viewport left = sFullViewport;
+        left.rightX = SCREEN_WIDTH / 2;
+        View_SetViewport(&play->view, &left);
+    } else if (sViewportSaved) {
+        View_SetViewport(&play->view, &sFullViewport);
+        sViewportSaved = false;
+    }
+    if (!split) {
+        sCam.valid = sCam.valid && sSlots[1].actor != nullptr; // keep the camera only while Player 2 exists
+    }
+    sSplitThisFrame = split;
+    return split ? 1 : 0;
+}
+
+extern "C" void CouchCoop_SetupSecondView(PlayState* play, View* view) {
+    Player* p2 = sSlots[1].actor;
+    if (p2 != nullptr && p2->actor.update != nullptr) {
+        UpdateFollowCamera(play, p2, &sSlots[1].input);
+    }
+    view->eye = sCam.eye;
+    view->lookAt = sCam.at;
+    view->up.x = 0.0f;
+    view->up.y = 1.0f;
+    view->up.z = 0.0f;
+    Viewport rightHalf = sFullViewport;
+    rightHalf.leftX = SCREEN_WIDTH / 2;
+    View_SetViewport(view, &rightHalf);
+}
+
+void DrawNameTags(); // nametag.cpp
+
+extern "C" void CouchCoop_DrawSecondViewExtras(void) {
+    DrawNameTags();
+}
+
+extern "C" void CouchCoop_BeginStockHud(PlayState* play) {
+    if (!sSplitThisFrame) {
+        return;
+    }
+    InterfaceContext* ic = &play->interfaceCtx;
+    sStockAlphas = { ic->aAlpha, ic->bAlpha, ic->cLeftAlpha, ic->cDownAlpha, ic->cRightAlpha,
+                     ic->healthAlpha, ic->magicAlpha, ic->minimapAlpha, ic->startAlpha };
+    ic->aAlpha = ic->bAlpha = ic->cLeftAlpha = ic->cDownAlpha = ic->cRightAlpha = 0;
+    ic->healthAlpha = ic->magicAlpha = ic->minimapAlpha = 0;
+    ic->startAlpha = 0;
+}
+
+extern "C" void CouchCoop_EndStockHud(PlayState* play) {
+    if (!sSplitThisFrame) {
+        return;
+    }
+    InterfaceContext* ic = &play->interfaceCtx;
+    ic->aAlpha = sStockAlphas.a;
+    ic->bAlpha = sStockAlphas.b;
+    ic->cLeftAlpha = sStockAlphas.cLeft;
+    ic->cDownAlpha = sStockAlphas.cDown;
+    ic->cRightAlpha = sStockAlphas.cRight;
+    ic->healthAlpha = sStockAlphas.health;
+    ic->magicAlpha = sStockAlphas.magic;
+    ic->minimapAlpha = sStockAlphas.minimap;
+    ic->startAlpha = sStockAlphas.start;
+    DrawSplitHud(play);
+}
+
+extern "C" u8 CouchCoop_GetInputYawOverride(s16* yaw) {
+    if (!sInputYawOverride) {
+        return 0;
+    }
+    *yaw = sCam.yaw;
+    return 1;
 }
 
 extern "C" u8 CouchCoop_IsActive(void) {

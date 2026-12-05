@@ -8082,6 +8082,12 @@ s16 Camera_GetInputDirPitch(Camera* camera) {
 
 s16 Camera_GetInputDirYaw(Camera* camera) {
     Vec3s dir;
+    s16 coopYaw;
+
+    // SOH [Couch co-op] while Player 2 updates in split screen, steer relative to their camera
+    if (CouchCoop_GetInputYawOverride(&coopYaw)) {
+        return coopYaw;
+    }
 
     Camera_GetInputDir(&dir, camera);
     return dir.y;

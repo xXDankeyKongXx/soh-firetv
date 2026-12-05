@@ -1,4 +1,5 @@
 #include "global.h"
+#include "soh/Enhancements/coop/CouchCoop.h"
 #include "vt.h"
 
 #include <string.h>
@@ -339,6 +340,8 @@ s32 func_800AAA9C(View* view) {
     // Some heuristics to identify instant camera movements and skip interpolation in that case
 
     static View old_view;
+    static View old_view_coop; // SOH [Couch co-op] Player 2's split-screen view keeps its own history
+    View* oldView = (gCouchCoopViewPass == 1) ? &old_view_coop : &old_view;
 
     float dirx = view->eye.x - view->lookAt.x;
     float diry = view->eye.y - view->lookAt.y;
@@ -348,20 +351,20 @@ s32 func_800AAA9C(View* view) {
     diry /= dir_dist;
     dirz /= dir_dist;
 
-    float odirx = old_view.eye.x - old_view.lookAt.x;
-    float odiry = old_view.eye.y - old_view.lookAt.y;
-    float odirz = old_view.eye.z - old_view.lookAt.z;
+    float odirx = oldView->eye.x - oldView->lookAt.x;
+    float odiry = oldView->eye.y - oldView->lookAt.y;
+    float odirz = oldView->eye.z - oldView->lookAt.z;
     float odir_dist = sqrtf(sqr(odirx) + sqr(odiry) + sqr(odirz));
     odirx /= odir_dist;
     odiry /= odir_dist;
     odirz /= odir_dist;
 
-    float eye_dist = sqrtf(sqr(view->eye.x - old_view.eye.x) + sqr(view->eye.y - old_view.eye.y) +
-                           sqr(view->eye.z - old_view.eye.z));
-    float look_dist = sqrtf(sqr(view->lookAt.x - old_view.lookAt.x) + sqr(view->lookAt.y - old_view.lookAt.y) +
-                            sqr(view->lookAt.z - old_view.lookAt.z));
+    float eye_dist = sqrtf(sqr(view->eye.x - oldView->eye.x) + sqr(view->eye.y - oldView->eye.y) +
+                           sqr(view->eye.z - oldView->eye.z));
+    float look_dist = sqrtf(sqr(view->lookAt.x - oldView->lookAt.x) + sqr(view->lookAt.y - oldView->lookAt.y) +
+                            sqr(view->lookAt.z - oldView->lookAt.z));
     float up_dist =
-        sqrtf(sqr(view->up.x - old_view.up.x) + sqr(view->up.y - old_view.up.y) + sqr(view->up.z - old_view.up.z));
+        sqrtf(sqr(view->up.x - oldView->up.x) + sqr(view->up.y - oldView->up.y) + sqr(view->up.z - oldView->up.z));
     float d_dist = sqrtf(sqr(dirx - odirx) + sqr(diry - odiry) + sqr(dirz - odirz));
 
     bool dont_interpolate = false;
@@ -460,7 +463,7 @@ s32 func_800AAA9C(View* view) {
        view->eye.z, view->lookAt.x, view->lookAt.y, view->lookAt.z, view->up.x, view->up.y, view->up.z, eye_dist,
        look_dist, up_dist, d_dist, dont_interpolate);*/
 
-    old_view = *view;
+    *oldView = *view;
 
     if (QREG(88) & 2) {
         s32 i;

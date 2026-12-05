@@ -40,6 +40,31 @@ Input* CouchCoop_FilterDebugInput(Input* input);
 u8 CouchCoop_GetTunicColor(void* actor, s32 tunic, Color_RGB8* out);
 u8 CouchCoop_GetHairColor(void* actor, Color_RGB8* out);
 
+// ---- Split screen (2 players): Player 1 on the left half, Player 2 on the right -----------------
+
+// Which view the world is being drawn for this frame: 0 = the normal single view,
+// 1 = Player 2's half (drawn first), 2 = Player 1's half (drawn after Player 2's).
+extern u8 gCouchCoopViewPass;
+
+// Called at the start of Play_Draw. Decides whether this frame is split and sets play->view's
+// viewport to the left half (or back to full screen). Returns 1 if split.
+u8 CouchCoop_BeginFrame(PlayState* play);
+
+// Turns `view` (a copy of Player 1's view) into Player 2's: updates Player 2's camera and sets the
+// eye/look-at and the right-half viewport.
+void CouchCoop_SetupSecondView(PlayState* play, View* view);
+
+// World-space extras drawn in Player 2's half (name tags).
+void CouchCoop_DrawSecondViewExtras(void);
+
+// Around Interface_Draw: hide the stock per-player HUD while split, then draw each half's HUD.
+void CouchCoop_BeginStockHud(PlayState* play);
+void CouchCoop_EndStockHud(PlayState* play);
+
+// Camera_GetInputDirYaw override: while Player 2 updates in split screen, their stick is relative
+// to their own camera. Returns 1 and sets *yaw when overriding.
+u8 CouchCoop_GetInputYawOverride(s16* yaw);
+
 #ifdef __cplusplus
 }
 

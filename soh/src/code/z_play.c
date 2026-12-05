@@ -1332,7 +1332,9 @@ void Play_DrawOverlayElements(PlayState* play) {
     }
 
     if (gSaveContext.gameMode == GAMEMODE_NORMAL) {
+        CouchCoop_BeginStockHud(play); // SOH [Couch co-op] split screen: each half gets its own HUD
         Interface_Draw(play);
+        CouchCoop_EndStockHud(play);
     }
 
     Message_Draw(play);
@@ -1342,10 +1344,179 @@ void Play_DrawOverlayElements(PlayState* play) {
     }
 }
 
-void Play_Draw(PlayState* play) {
-    GraphicsContext* gfxCtx = play->state.gfxCtx;
+// Skybox, rooms, actors and effects for the view in play->view. Split-screen co-op calls this twice
+// per frame (Player 2's half, then Player 1's); per-frame updates run in the first pass only, and
+// screen-wide extras (lens flare, debug display) only in Player 1's.
+static void Play_DrawWorld(PlayState* play, GraphicsContext* gfxCtx) {
     Lights* sp228;
     Vec3f sp21C;
+    u8 firstPass = (gCouchCoopViewPass != 2);
+    u8 mainView = (gCouchCoopViewPass != 1);
+
+    OPEN_DISPS(gfxCtx);
+
+    if ((HREG(80) != 10) || (HREG(83) != 0)) {
+        if (play->skyboxId && (play->skyboxId != SKYBOX_UNSET_1D) && !play->envCtx.skyboxDisabled) {
+            if ((play->skyboxId == SKYBOX_NORMAL_SKY) || (play->skyboxId == SKYBOX_CUTSCENE_MAP)) {
+                if (firstPass) {
+                    Environment_UpdateSkybox(play, play->skyboxId, &play->envCtx, &play->skyboxCtx);
+                }
+                SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, play->envCtx.skyboxBlend,
+                                play->view.eye.x, play->view.eye.y, play->view.eye.z);
+            } else if (play->skyboxCtx.unk_140 == 0) {
+                SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, 0, play->view.eye.x, play->view.eye.y,
+                                play->view.eye.z);
+            }
+        }
+    }
+
+    if ((HREG(80) != 10) || (HREG(90) & 2)) {
+        if (!play->envCtx.sunMoonDisabled) {
+            Environment_DrawSunAndMoon(play);
+        }
+    }
+
+    if ((HREG(80) != 10) || (HREG(90) & 1)) {
+        Environment_DrawSkyboxFilters(play);
+    }
+
+    if ((HREG(80) != 10) || (HREG(90) & 4)) {
+        if (firstPass) {
+            Environment_UpdateLightningStrike(play);
+        }
+        Environment_DrawLightning(play, 0);
+    }
+
+    if ((HREG(80) != 10) || (HREG(90) & 8)) {
+        sp228 = LightContext_NewLights(&play->lightCtx, gfxCtx);
+        Lights_BindAll(sp228, play->lightCtx.listHead, NULL);
+        Lights_Draw(sp228, gfxCtx);
+    }
+
+    if ((HREG(80) != 10) || (HREG(84) != 0)) {
+        if (VREG(94) == 0) {
+            s32 roomDrawFlags;
+
+            if (HREG(80) != 10) {
+                roomDrawFlags = 3;
+            } else {
+                roomDrawFlags = HREG(84);
+            }
+            Scene_Draw(play);
+            Room_Draw(play, &play->roomCtx.curRoom, roomDrawFlags & 3);
+            Room_Draw(play, &play->roomCtx.prevRoom, roomDrawFlags & 3);
+        }
+    }
+
+    if ((HREG(80) != 10) || (HREG(83) != 0)) {
+        if ((play->skyboxCtx.unk_140 != 0) && (GET_ACTIVE_CAM(play)->setting != CAM_SET_PREREND_FIXED)) {
+            Vec3f quakeOffset;
+
+            Camera_GetSkyboxOffset(&quakeOffset, GET_ACTIVE_CAM(play));
+            SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, 0, play->view.eye.x + quakeOffset.x,
+                            play->view.eye.y + quakeOffset.y, play->view.eye.z + quakeOffset.z);
+        }
+    }
+
+    if (play->envCtx.unk_EE[1] != 0) {
+        Environment_DrawRain(play, &play->view, gfxCtx);
+    }
+
+    if ((HREG(80) != 10) || (HREG(84) != 0)) {
+        Environment_FillScreen(gfxCtx, 0, 0, 0, play->unk_11E18, FILL_SCREEN_OPA);
+    }
+
+    if ((HREG(80) != 10) || (HREG(85) != 0)) {
+        func_800315AC(play, &play->actorCtx);
+    }
+
+    if (mainView && ((HREG(80) != 10) || (HREG(86) != 0))) {
+        if (!play->envCtx.sunMoonDisabled) {
+            sp21C.x = play->view.eye.x + play->envCtx.sunPos.x;
+            sp21C.y = play->view.eye.y + play->envCtx.sunPos.y;
+            sp21C.z = play->view.eye.z + play->envCtx.sunPos.z;
+            Environment_DrawSunLensFlare(play, &play->envCtx, &play->view, gfxCtx, sp21C, 0);
+        }
+        Environment_DrawCustomLensFlare(play);
+    }
+
+    if ((HREG(80) != 10) || (HREG(87) != 0)) {
+        if (MREG(64) != 0) {
+            Environment_FillScreen(gfxCtx, MREG(65), MREG(66), MREG(67), MREG(68),
+                                   FILL_SCREEN_OPA | FILL_SCREEN_XLU);
+        }
+
+        switch (play->envCtx.fillScreen) {
+            case 1:
+                Environment_FillScreen(gfxCtx, play->envCtx.screenFillColor[0], play->envCtx.screenFillColor[1],
+                                       play->envCtx.screenFillColor[2], play->envCtx.screenFillColor[3],
+                                       FILL_SCREEN_OPA | FILL_SCREEN_XLU);
+                break;
+            default:
+                break;
+        }
+    }
+
+    if ((HREG(80) != 10) || (HREG(88) != 0)) {
+        if (play->envCtx.sandstormState != SANDSTORM_OFF) {
+            Environment_DrawSandstorm(play, play->envCtx.sandstormState);
+        }
+    }
+
+    if (mainView && ((HREG(80) != 10) || (HREG(93) != 0))) {
+        DebugDisplay_DrawObjects(play);
+    }
+
+    CLOSE_DISPS(gfxCtx);
+}
+
+// Billboard and view-projection matrices for play->view (segment 1 on both opaque and translucent
+// lists, since split screen draws two views per frame).
+static void Play_SetupViewMatrices(PlayState* play, GraphicsContext* gfxCtx) {
+    OPEN_DISPS(gfxCtx);
+
+    // The billboard matrix temporarily stores the viewing matrix
+    Matrix_MtxToMtxF(&play->view.viewing, &play->billboardMtxF);
+    Matrix_MtxToMtxF(&play->view.projection, &play->viewProjectionMtxF);
+    Matrix_Mult(&play->viewProjectionMtxF, MTXMODE_NEW);
+    // The billboard is still a viewing matrix at this stage
+    Matrix_Mult(&play->billboardMtxF, MTXMODE_APPLY);
+    Matrix_Get(&play->viewProjectionMtxF);
+    play->billboardMtxF.mf[0][3] = play->billboardMtxF.mf[1][3] = play->billboardMtxF.mf[2][3] =
+        play->billboardMtxF.mf[3][0] = play->billboardMtxF.mf[3][1] = play->billboardMtxF.mf[3][2] = 0.0f;
+    // This transpose is where the viewing matrix is properly converted into a billboard matrix
+    Matrix_Transpose(&play->billboardMtxF);
+    play->billboardMtx = Matrix_MtxFToMtx(MATRIX_CHECKFLOATS(&play->billboardMtxF), Graph_Alloc(gfxCtx, sizeof(Mtx)));
+
+    gSPSegment(POLY_OPA_DISP++, 0x01, play->billboardMtx);
+    gSPSegment(POLY_XLU_DISP++, 0x01, play->billboardMtx);
+
+    CLOSE_DISPS(gfxCtx);
+}
+
+void func_800AA550(View* view);
+
+// Puts Player 1's already-computed view (viewport, scissor, projection, viewing) back on the opaque
+// and translucent lists after Player 2's half was drawn.
+static void Play_ReapplyMainView(PlayState* play, GraphicsContext* gfxCtx) {
+    Vp* vp = Graph_Alloc(gfxCtx, sizeof(Vp));
+    *vp = play->view.vp;
+    func_800AA550(&play->view); // scissor
+
+    OPEN_DISPS(gfxCtx);
+    gSPViewport(POLY_OPA_DISP++, vp);
+    gSPViewport(POLY_XLU_DISP++, vp);
+    gSPPerspNormalize(POLY_OPA_DISP++, play->view.normal);
+    gSPMatrix(POLY_OPA_DISP++, play->view.projectionPtr, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
+    gSPMatrix(POLY_OPA_DISP++, play->view.viewingPtr, G_MTX_NOPUSH | G_MTX_MUL | G_MTX_PROJECTION);
+    gSPPerspNormalize(POLY_XLU_DISP++, play->view.normal);
+    gSPMatrix(POLY_XLU_DISP++, play->view.projectionPtr, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
+    gSPMatrix(POLY_XLU_DISP++, play->view.viewingPtr, G_MTX_NOPUSH | G_MTX_MUL | G_MTX_PROJECTION);
+    CLOSE_DISPS(gfxCtx);
+}
+
+void Play_Draw(PlayState* play) {
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
 
     // #region SOH [Port] Frame buffer effects for pause menu
     // Track render size when paused and that a copy was performed
@@ -1390,6 +1561,9 @@ void Play_Draw(PlayState* play) {
 
     Gfx_SetupFrame(gfxCtx, 0, 0, 0);
 
+    // SOH [Couch co-op] split screen decision; sets play->view's viewport to the left half when split
+    u8 coopSplit = CouchCoop_BeginFrame(play);
+
     if ((HREG(80) != 10) || (HREG(82) != 0)) {
         POLY_OPA_DISP = Play_SetFog(play, POLY_OPA_DISP);
         POLY_XLU_DISP = Play_SetFog(play, POLY_XLU_DISP);
@@ -1408,21 +1582,7 @@ void Play_Draw(PlayState* play) {
             gSPMatrix(POLY_XLU_DISP++, play->view.viewingPtr, G_MTX_NOPUSH | G_MTX_MUL | G_MTX_PROJECTION);
         }
 
-        // The billboard matrix temporarily stores the viewing matrix
-        Matrix_MtxToMtxF(&play->view.viewing, &play->billboardMtxF);
-        Matrix_MtxToMtxF(&play->view.projection, &play->viewProjectionMtxF);
-        Matrix_Mult(&play->viewProjectionMtxF, MTXMODE_NEW);
-        // The billboard is still a viewing matrix at this stage
-        Matrix_Mult(&play->billboardMtxF, MTXMODE_APPLY);
-        Matrix_Get(&play->viewProjectionMtxF);
-        play->billboardMtxF.mf[0][3] = play->billboardMtxF.mf[1][3] = play->billboardMtxF.mf[2][3] =
-            play->billboardMtxF.mf[3][0] = play->billboardMtxF.mf[3][1] = play->billboardMtxF.mf[3][2] = 0.0f;
-        // This transpose is where the viewing matrix is properly converted into a billboard matrix
-        Matrix_Transpose(&play->billboardMtxF);
-        play->billboardMtx =
-            Matrix_MtxFToMtx(MATRIX_CHECKFLOATS(&play->billboardMtxF), Graph_Alloc(gfxCtx, sizeof(Mtx)));
-
-        gSPSegment(POLY_OPA_DISP++, 0x01, play->billboardMtx);
+        Play_SetupViewMatrices(play, gfxCtx);
 
         if ((HREG(80) != 10) || (HREG(92) != 0)) {
             Gfx* gfxP;
@@ -1492,113 +1652,29 @@ void Play_Draw(PlayState* play) {
             goto Play_Draw_DrawOverlayElements;
         }
 
-        if ((HREG(80) != 10) || (HREG(83) != 0)) {
-            if (play->skyboxId && (play->skyboxId != SKYBOX_UNSET_1D) && !play->envCtx.skyboxDisabled) {
-                if ((play->skyboxId == SKYBOX_NORMAL_SKY) || (play->skyboxId == SKYBOX_CUTSCENE_MAP)) {
-                    Environment_UpdateSkybox(play, play->skyboxId, &play->envCtx, &play->skyboxCtx);
-                    SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, play->envCtx.skyboxBlend,
-                                    play->view.eye.x, play->view.eye.y, play->view.eye.z);
-                } else if (play->skyboxCtx.unk_140 == 0) {
-                    SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, 0, play->view.eye.x, play->view.eye.y,
-                                    play->view.eye.z);
-                }
-            }
+        // #region SOH [Couch co-op] split screen: Player 2's half first, then Player 1's, so everything
+        // that reads the projected positions afterwards (targeting, sound) sees Player 1's view.
+        if (coopSplit) {
+            View mainView = play->view;
+
+            gCouchCoopViewPass = 1;
+            FrameInterpolation_RecordOpenChild(&gCouchCoopViewPass, 1);
+            CouchCoop_SetupSecondView(play, &play->view);
+            func_800AA460(&play->view, mainView.fovy, mainView.zNear, play->lightCtx.fogFar);
+            func_800AAA50(&play->view, 15);
+            Play_SetupViewMatrices(play, gfxCtx);
+            Play_DrawWorld(play, gfxCtx);
+            CouchCoop_DrawSecondViewExtras();
+            FrameInterpolation_RecordCloseChild();
+
+            play->view = mainView;
+            gCouchCoopViewPass = 2;
+            Play_ReapplyMainView(play, gfxCtx);
+            Play_SetupViewMatrices(play, gfxCtx);
         }
-
-        if ((HREG(80) != 10) || (HREG(90) & 2)) {
-            if (!play->envCtx.sunMoonDisabled) {
-                Environment_DrawSunAndMoon(play);
-            }
-        }
-
-        if ((HREG(80) != 10) || (HREG(90) & 1)) {
-            Environment_DrawSkyboxFilters(play);
-        }
-
-        if ((HREG(80) != 10) || (HREG(90) & 4)) {
-            Environment_UpdateLightningStrike(play);
-            Environment_DrawLightning(play, 0);
-        }
-
-        if ((HREG(80) != 10) || (HREG(90) & 8)) {
-            sp228 = LightContext_NewLights(&play->lightCtx, gfxCtx);
-            Lights_BindAll(sp228, play->lightCtx.listHead, NULL);
-            Lights_Draw(sp228, gfxCtx);
-        }
-
-        if ((HREG(80) != 10) || (HREG(84) != 0)) {
-            if (VREG(94) == 0) {
-                s32 roomDrawFlags;
-
-                if (HREG(80) != 10) {
-                    roomDrawFlags = 3;
-                } else {
-                    roomDrawFlags = HREG(84);
-                }
-                Scene_Draw(play);
-                Room_Draw(play, &play->roomCtx.curRoom, roomDrawFlags & 3);
-                Room_Draw(play, &play->roomCtx.prevRoom, roomDrawFlags & 3);
-            }
-        }
-
-        if ((HREG(80) != 10) || (HREG(83) != 0)) {
-            if ((play->skyboxCtx.unk_140 != 0) && (GET_ACTIVE_CAM(play)->setting != CAM_SET_PREREND_FIXED)) {
-                Vec3f quakeOffset;
-
-                Camera_GetSkyboxOffset(&quakeOffset, GET_ACTIVE_CAM(play));
-                SkyboxDraw_Draw(&play->skyboxCtx, gfxCtx, play->skyboxId, 0, play->view.eye.x + quakeOffset.x,
-                                play->view.eye.y + quakeOffset.y, play->view.eye.z + quakeOffset.z);
-            }
-        }
-
-        if (play->envCtx.unk_EE[1] != 0) {
-            Environment_DrawRain(play, &play->view, gfxCtx);
-        }
-
-        if ((HREG(80) != 10) || (HREG(84) != 0)) {
-            Environment_FillScreen(gfxCtx, 0, 0, 0, play->unk_11E18, FILL_SCREEN_OPA);
-        }
-
-        if ((HREG(80) != 10) || (HREG(85) != 0)) {
-            func_800315AC(play, &play->actorCtx);
-        }
-
-        if ((HREG(80) != 10) || (HREG(86) != 0)) {
-            if (!play->envCtx.sunMoonDisabled) {
-                sp21C.x = play->view.eye.x + play->envCtx.sunPos.x;
-                sp21C.y = play->view.eye.y + play->envCtx.sunPos.y;
-                sp21C.z = play->view.eye.z + play->envCtx.sunPos.z;
-                Environment_DrawSunLensFlare(play, &play->envCtx, &play->view, gfxCtx, sp21C, 0);
-            }
-            Environment_DrawCustomLensFlare(play);
-        }
-
-        if ((HREG(80) != 10) || (HREG(87) != 0)) {
-            if (MREG(64) != 0) {
-                Environment_FillScreen(gfxCtx, MREG(65), MREG(66), MREG(67), MREG(68),
-                                       FILL_SCREEN_OPA | FILL_SCREEN_XLU);
-            }
-
-            switch (play->envCtx.fillScreen) {
-                case 1:
-                    Environment_FillScreen(gfxCtx, play->envCtx.screenFillColor[0], play->envCtx.screenFillColor[1],
-                                           play->envCtx.screenFillColor[2], play->envCtx.screenFillColor[3],
-                                           FILL_SCREEN_OPA | FILL_SCREEN_XLU);
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        if ((HREG(80) != 10) || (HREG(88) != 0)) {
-            if (play->envCtx.sandstormState != SANDSTORM_OFF) {
-                Environment_DrawSandstorm(play, play->envCtx.sandstormState);
-            }
-        }
-
-        if ((HREG(80) != 10) || (HREG(93) != 0)) {
-            DebugDisplay_DrawObjects(play);
-        }
+        Play_DrawWorld(play, gfxCtx);
+        gCouchCoopViewPass = 0;
+        // #endregion
 
         if ((R_PAUSE_MENU_MODE == 1) || (gTrnsnUnkState == 1)) {
             Gfx* gfxP = OVERLAY_DISP;
