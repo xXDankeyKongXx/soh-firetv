@@ -432,6 +432,7 @@ void KillOwnedActors(int slot) {
 // again takes it off); A on "Warp to P1" warps back to Player 1; B or Start closes.
 
 #define COOP_MENU_COLUMNS 5
+#define COOP_PAUSE_MAIN 6 // pauseCtx.state while the pause menu is open and idle
 
 void MenuSfx(u16 sfx) {
     Audio_PlaySoundGeneral(sfx, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale, &gSfxDefaultFreqAndVolScale,
@@ -889,8 +890,8 @@ static void DrawSplitHud(PlayState* play) {
 // The open item menus, each in its player's own area of the screen (outside the anonymous
 // namespace for the same OPEN_DISPS reason as DrawSplitHud).
 static void DrawItemMenus(PlayState* play) {
-    if (play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0) {
-        return; // Player 1's pause menu is up
+    if ((play->pauseCtx.state != 0 && play->pauseCtx.state != COOP_PAUSE_MAIN) || play->pauseCtx.debugState != 0) {
+        return; // pause menu opening/closing, saving or game over
     }
     int players = PlayerCount();
     bool any = false;
@@ -996,6 +997,89 @@ static void DrawItemMenus(PlayState* play) {
         GfxPrint_SetColor(&printer, l.color.r, l.color.g, l.color.b, 255);
         GfxPrint_SetPosPx(&printer, l.x, l.y);
         GfxPrint_Printf(&printer, "%s", l.text.c_str());
+    }
+    OVERLAY_DISP = GfxPrint_Close(&printer);
+    GfxPrint_Destroy(&printer);
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// Pause menu roster: a strip along the bottom of Player 1's pause screen with every player's name
+// (in their tunic color) and hearts, and a reminder that players 2-4 have their own item menu.
+static void DrawPauseRoster(PlayState* play) {
+    if (play->pauseCtx.state != COOP_PAUSE_MAIN || play->pauseCtx.debugState != 0) {
+        return;
+    }
+    int players = std::clamp(PlayerCount(), 1, COOP_MAX_PLAYERS);
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+
+    s16 leftEdge = OTRGetRectDimensionFromLeftEdge(0.0f);
+    s16 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    const s16 y0 = SCREEN_HEIGHT - 20, y1 = SCREEN_HEIGHT - 2;
+    FillRect(&OVERLAY_DISP, leftEdge, y0, rightEdge, y1, 0, 0, 0, 170);
+
+    struct Label {
+        s16 x, y;
+        Color_RGB8 color;
+        std::string text;
+    };
+    std::vector<Label> labels;
+    s16 seg = (rightEdge - leftEdge) / players;
+    for (int i = 0; i < players; i++) {
+        s16 sx = leftEdge + i * seg + 6;
+        Color_RGB8 tunic = ColorSetting(i, "Tunic", kDefaultTunic[i]);
+        FillRect(&OVERLAY_DISP, sx, y0 + 5, sx + 8, y0 + 13, tunic.r, tunic.g, tunic.b, 255);
+
+        // Hearts as "now/max" after the name; knocked-out players show KO.
+        std::string hearts;
+        Color_RGB8 heartColor = { 255, 120, 100 };
+        if (i == 0) {
+            hearts = std::to_string((gSaveContext.health + 15) / 16) + "/" +
+                     std::to_string(gSaveContext.healthCapacity / 16);
+        } else if (sSlots[i].actor != nullptr) {
+            hearts = std::to_string((sSlots[i].health + 15) / 16) + "/" + std::to_string(MaxHealth() / 16);
+        } else {
+            hearts = "KO";
+            heartColor = { 160, 160, 160 };
+        }
+        // Fit the name into what's left of this player's part of the strip.
+        int room = (seg - 12 - 10 - (s16)hearts.size() * 8 - 14) / 8;
+        std::string name = PlayerName(i);
+        if ((int)name.size() > std::max(room, 2)) {
+            name.resize(std::max(room, 2));
+        }
+        labels.push_back({ (s16)(sx + 12), (s16)(y0 + 5), { 255, 255, 255 }, name });
+        s16 hx = sx + 12 + (s16)name.size() * 8 + 6;
+        gDPPipeSync(OVERLAY_DISP++);
+        gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 70, 50, 255);
+        OVERLAY_DISP = Gfx_TextureIA8(OVERLAY_DISP, (void*)gHeartFullTex, 16, 16, hx, y0 + 4, 10, 10,
+                                      (16 << 10) / 10, (16 << 10) / 10);
+        labels.push_back({ (s16)(hx + 12), (s16)(y0 + 5), heartColor, hearts });
+    }
+
+    GfxPrint printer;
+    GfxPrint_Init(&printer);
+    GfxPrint_Open(&printer, OVERLAY_DISP);
+    for (const Label& l : labels) {
+        GfxPrint_SetColor(&printer, l.color.r, l.color.g, l.color.b, 255);
+        GfxPrint_SetPosPx(&printer, l.x, l.y);
+        GfxPrint_Printf(&printer, "%s", l.text.c_str());
+    }
+    if (players > 1) {
+        // Reminder above the strip, only while nobody has their item menu open.
+        bool anyOpen = false;
+        for (int slot = 1; slot < players; slot++) {
+            anyOpen |= sSlots[slot].menuOpen;
+        }
+        if (!anyOpen) {
+            const char* hint = (players == 2) ? "P2: Start = your items" : "P2-P4: Start = your items";
+            GfxPrint_SetColor(&printer, 200, 200, 200, 220);
+            GfxPrint_SetPosPx(&printer, rightEdge - 8 - (s16)strlen(hint) * 8, y0 - 11);
+            GfxPrint_Printf(&printer, "%s", hint);
+        }
     }
     OVERLAY_DISP = GfxPrint_Close(&printer);
     GfxPrint_Destroy(&printer);
@@ -1226,6 +1310,33 @@ void OnPlayDestroyed() {
     sCam.valid = false;
 }
 
+// While Player 1's pause menu is up the actors don't update, so the other players' item menus run
+// from here: anyone can sort out their own buttons while the game is paused.
+void UpdateMenusWhilePaused() {
+    PlayState* play = gPlayState;
+    if (play == nullptr || gSaveContext.gameMode != GAMEMODE_NORMAL || play->pauseCtx.state != COOP_PAUSE_MAIN ||
+        play->pauseCtx.debugState != 0) {
+        return;
+    }
+    Player* p1 = GET_PLAYER(play);
+    int players = PlayerCount();
+    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+        Slot& s = sSlots[slot];
+        if (s.actor == nullptr || s.actor->actor.update == nullptr) {
+            continue;
+        }
+        const Input& in = play->state.input[slot];
+        if (s.menuOpen) {
+            UpdateItemMenu(play, slot, s.actor, p1, in);
+        } else if (CHECK_BTN_ALL(in.press.button, BTN_START)) {
+            s.menuOpen = true;
+            s.stickDir = 0;
+            s.menuMessage = 0;
+            MenuSfx(NA_SE_SY_WIN_OPEN);
+        }
+    }
+}
+
 void OnGameFrame() {
     bool active = Active();
     // Re-apply the controller split every second: connecting or removing a gamepad resets it.
@@ -1236,6 +1347,9 @@ void OnGameFrame() {
         ApplyHairPatches(true);
     } else if (!active && sHairPatched) {
         ApplyHairPatches(false);
+    }
+    if (active) {
+        UpdateMenusWhilePaused();
     }
 }
 
@@ -1317,6 +1431,7 @@ extern "C" void CouchCoop_BeginStockHud(PlayState* play) {
 extern "C" void CouchCoop_EndStockHud(PlayState* play) {
     if (!sSplitThisFrame) {
         if (Active()) {
+            DrawPauseRoster(play);
             DrawItemMenus(play);
         }
         return;

@@ -69,6 +69,8 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   with the stick, then press a C button or a D-pad direction to put the highlighted item there (again to take it off).
   **Warp to P1** brings them back to Player 1; **B** or **Start** closes. Their Link stands still while it's open.
   Choices are saved per player (`gCoop.P<n>.Items`).
+- **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
+  (in their tunic color) and hearts. While it's open, players 2–4 can still press Start and set their own items.
 - Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
   hookshot/longshot and Megaton Hammer. The item bag and ammo are shared. Items that act on the whole game (ocarina,
   bottles, masks, magic spells, Lens of Truth, magic arrows) stay Player 1's. Aiming shows a first-person view in
