@@ -347,14 +347,10 @@ public class LauncherActivity extends Activity {
             for (int p = 0; p < players; p++) {
                 col.addView(coopPlayerSection(p));
             }
-            if (coopModels.isEmpty()) {
-                col.addView(text("Character models: none installed. Link model mods (.o2r) from Browse mods "
-                        + "show up here so each player can pick one.", 14, MUTED, false));
-            } else {
-                col.addView(text("Character models: each player's pick is saved now; seeing them in the game "
-                        + "comes in the next update. Until then everyone uses the enabled model mod.",
-                        14, GOLD, false));
-            }
+            col.addView(text("Young Link can play as Saria, Mido or Malon (with their own walk and idle "
+                    + "animations; Link still swings the sword underneath). Installed Link model mods are listed "
+                    + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",
+                    14, MUTED, false));
 
             col.addView(text("Extra players: A jump/roll/lift · B sword · R shield · Z target · C/D-pad their own "
                     + "items · Start = their item menu (and Warp to P1). Out of hearts = down: tap A next to them "
@@ -417,27 +413,38 @@ public class LauncherActivity extends Activity {
         section.addView(colorRow("Hair", HAIR_NAMES, HAIR_COLORS,
                 SohConfig.getCVarInt(coopKey(p, "Hair"), DEFAULT_HAIR[p]), coopKey(p, "Hair"), null), cardParams());
 
-        // Character model, when Link model mods are installed.
-        if (!coopModels.isEmpty()) {
-            String[] names = new String[coopModels.size() + 1];
-            int[] values = new int[names.length];
-            names[0] = "Default";
-            String current = SohConfig.getCVarString(coopKey(p, "Model"), "");
-            int cur = 0;
-            for (int i = 0; i < coopModels.size(); i++) {
-                ModInstaller.ModelMod m = coopModels.get(i);
-                String ages = m.adult && m.child ? "" : (m.adult ? " · adult" : " · child");
-                names[i + 1] = m.name + ages + (m.enabled ? "" : " · off");
-                values[i + 1] = i + 1;
-                if (m.file.equals(current)) cur = i + 1;
-            }
-            values[0] = 0;
-            View modelRow = cycleRow("Model", names, values, cur,
-                    v -> SohConfig.setCVar(coopKey(p, "Model"), v == 0 ? "" : coopModels.get(v - 1).file));
-            modelRow.setTag("model" + p);
-            section.addView(modelRow, cardParams());
-        }
+        // Character models, chosen separately for Young Link and Adult Link. Young Link can be Saria,
+        // Mido or Malon (characters already in the game); installed Link model mods are listed too.
+        section.addView(modelRow(p, "Young Link", "ChildModel",
+                new String[] { "saria", "mido", "malon" }, new String[] { "Saria", "Mido", "Malon" }, false),
+                cardParams());
+        section.addView(modelRow(p, "Adult Link", "AdultModel", new String[0], new String[0], true), cardParams());
         return section;
+    }
+
+    /** "Link" + built-in characters + installed model mods for that age. Saves gCoop.P<n>.<cvar>. */
+    private View modelRow(int p, String label, String cvar, String[] builtinIds, String[] builtinNames, boolean adult) {
+        List<String> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        ids.add("");
+        names.add("Link");
+        for (int i = 0; i < builtinIds.length; i++) {
+            ids.add(builtinIds[i]);
+            names.add(builtinNames[i]);
+        }
+        for (ModInstaller.ModelMod m : coopModels) {
+            if (adult ? !m.adult : !m.child) continue;
+            ids.add(m.file);
+            names.add(m.name + " (mod, coming soon)");
+        }
+        String current = SohConfig.getCVarString(coopKey(p, cvar), "");
+        int cur = Math.max(0, ids.indexOf(current));
+        int[] values = new int[ids.size()];
+        for (int i = 0; i < values.length; i++) values[i] = i;
+        View row = cycleRow(label, names.toArray(new String[0]), values, cur,
+                v -> SohConfig.setCVar(coopKey(p, cvar), ids.get(v)));
+        row.setTag(cvar + p);
+        return row;
     }
 
     private void editCoopName(int p, TextView value) {

@@ -79,6 +79,13 @@ u8 CouchCoop_Player1Falls(PlayState* play, Player* player);
 // Player 1's controller input before the player code: A is kept for reviving when in range.
 void CouchCoop_FilterPlayer1Input(PlayState* play, Input* input);
 
+// ---- Character skins ------------------------------------------------------------------------
+// In Player_Draw: when a Link has a skin (Saria, Mido, Malon for Young Link), Link is still drawn
+// (that also places the sword collider, held things and feet) but into a display list that's thrown
+// away, and CouchCoop_DrawSkin draws the character instead.
+u8 CouchCoop_HasSkin(PlayState* play, Player* player);
+void CouchCoop_DrawSkin(PlayState* play, Player* player);
+
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into
 // gSaveContext.equips so the normal item code runs for it.

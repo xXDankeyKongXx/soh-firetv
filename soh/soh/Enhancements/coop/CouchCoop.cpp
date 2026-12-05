@@ -23,6 +23,9 @@ extern "C" {
 #include "objects/object_link_child/object_link_child.h"
 #include "textures/parameter_static/parameter_static.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
+#include "objects/object_sa/object_sa.h"
+#include "objects/object_md/object_md.h"
+#include "objects/object_ma1/object_ma1.h"
 extern PlayState* gPlayState;
 Gfx* Gfx_TextureIA8(Gfx* displayListHead, void* texture, s16 textureWidth, s16 textureHeight, s16 rectLeft,
                     s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx, u16 dtdy);
@@ -910,6 +913,115 @@ void UpdateRevives(PlayState* play) {
     }
 }
 
+// ---- Character skins --------------------------------------------------------------------------
+// Young Link can be drawn as Saria, Mido or Malon (per player: gCoop.P<n>.ChildModel). The Link
+// underneath still runs as normal (sword, collisions, carrying); only what's drawn changes: the
+// character's own skeleton with its standing or walking animation, lying flat when downed.
+
+struct SkinDef {
+    const char* id;
+    const char* skeleton;
+    const char* idleAnim;
+    const char* walkAnim; // nullptr: idle while moving too
+    f32 walkSpeedRef;     // Link's speed that matches the walk animation at normal speed
+    bool flex;            // drawn like EnSa/EnMd (flex) or like EnMa1 (skeleton)
+    const char* eyes[3];  // open, half, closed
+    u8 eyeSegs[2];        // segments that take the eye texture (0 = unused)
+    const char* mouth;
+    u8 mouthSeg;
+};
+
+const SkinDef kSkins[] = {
+    { "saria", gSariaSkel, gSariaWaitArmsToSideAnim, gSariaRunAnim, 6.0f, true,
+      { gSariaEyeOpenTex, gSariaEyeHalfTex, gSariaEyeClosedTex }, { 0x08, 0x09 }, gSariaMouthClosed2Tex, 0x0A },
+    { "mido", gMidoSkel, gMidoHandsOnHipsIdleAnim, gMidoWalkingAnim, 3.0f, true,
+      { gMidoEyeOpenTex, gMidoEyeHalfTex, gMidoEyeClosedTex }, { 0x08, 0 }, nullptr, 0 },
+    { "malon", gMalonChildSkel, gMalonChildIdleAnim, nullptr, 1.0f, false,
+      { gMalonChildEyeOpenTex, gMalonChildEyeHalfTex, gMalonChildEyeClosedTex }, { 0x08, 0 },
+      gMalonChildNeutralMouthTex, 0x09 },
+};
+
+struct SkinState {
+    int def = -1;
+    bool ready = false;
+    SkelAnime skel;
+    const char* anim = nullptr;
+    u32 lastFrame = 0xFFFFFFFF;
+    s16 blinkTimer = 40;
+    u8 eye = 0;
+};
+SkinState sSkins[COOP_MAX_PLAYERS]; // by player index
+
+int SkinFor(PlayState* play, int index) {
+    if (LINK_IS_ADULT) {
+        return -1; // adult skins: model mods, coming later
+    }
+    std::string id = CVarGetString(Key(index, "ChildModel").c_str(), "");
+    for (int i = 0; i < (int)ARRAY_COUNT(kSkins); i++) {
+        if (id == kSkins[i].id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Whether `p` is drawn as a skin right now (falls back to Link for cutscenes and item gets).
+int ActiveSkin(PlayState* play, Player* p) {
+    if (!Active() || play == nullptr) {
+        return -1;
+    }
+    int index = LinkIndex(play, p);
+    if (index < 0) {
+        return -1;
+    }
+    if ((p->stateFlags1 & (PLAYER_STATE1_GETTING_ITEM | PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_IN_ITEM_CS)) ||
+        (index == 0 && play->csCtx.state != CS_STATE_IDLE) ||
+        (index == 0 && (p->stateFlags1 & PLAYER_STATE1_FIRST_PERSON))) { // Player 1 looking through their eyes
+        return -1;
+    }
+    return SkinFor(play, index);
+}
+
+void AnimateSkin(PlayState* play, Player* p, int index, int def) {
+    SkinState& st = sSkins[index];
+    const SkinDef& d = kSkins[def];
+    if (!st.ready || st.def != def) {
+        // Tables come from the scene's heap, so this runs again after every scene change.
+        SkelAnime_InitFlex(play, &st.skel, (FlexSkeletonHeader*)d.skeleton, (AnimationHeader*)d.idleAnim, nullptr,
+                           nullptr, 0);
+        st.def = def;
+        st.ready = true;
+        st.anim = d.idleAnim;
+        st.lastFrame = 0xFFFFFFFF;
+    }
+    if (st.lastFrame == play->gameplayFrames) {
+        return; // split screen draws twice a frame; animate once
+    }
+    st.lastFrame = play->gameplayFrames;
+
+    bool moving = d.walkAnim != nullptr && p->linearVelocity > 1.0f && (p->actor.bgCheckFlags & 1) &&
+                  !sDown[index].down && sCarry[index].mode == CARRY_NONE;
+    const char* want = moving ? d.walkAnim : d.idleAnim;
+    if (want != st.anim) {
+        st.anim = want;
+        Animation_Change(&st.skel, (AnimationHeader*)want, 1.0f, 0.0f,
+                         Animation_GetLastFrame((AnimationHeader*)want), ANIMMODE_LOOP, -4.0f);
+    }
+    st.skel.playSpeed = moving ? std::clamp(p->linearVelocity / d.walkSpeedRef, 0.5f, 2.5f) : 1.0f;
+    SkelAnime_Update(&st.skel);
+
+    // Blink now and then.
+    if (--st.blinkTimer <= 0) {
+        st.eye++;
+        if (st.eye > 2) {
+            st.eye = 0;
+            st.blinkTimer = 40 + Rand_S16Offset(0, 60);
+        } else {
+            st.blinkTimer = 1;
+        }
+    }
+}
+
 // ---- Split screen (2 players) ------------------------------------------------------------------
 // Player 1 keeps the game's own camera in the left half; Player 2 gets a simple follow camera in the
 // right half. The whole world is drawn once per half (Play_Draw). Whenever the game needs the full
@@ -1533,6 +1645,39 @@ static void DrawRevivePrompts(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// Draws `p` as its skin (the matrix is already at the actor, from Actor_Draw).
+static void DrawSkin(PlayState* play, Player* p, int def) {
+    int index = LinkIndex(play, p);
+    AnimateSkin(play, p, index, def);
+    SkinState& st = sSkins[index];
+    const SkinDef& d = kSkins[def];
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Matrix_Push();
+    if (sDown[index].down) {
+        // Lying on their back: face up, head behind.
+        Matrix_Translate(0.0f, 300.0f, 0.0f, MTXMODE_APPLY);
+        Matrix_RotateX(-M_PI / 2, MTXMODE_APPLY);
+    }
+    const char* eye = d.eyes[st.eye];
+    for (u8 seg : d.eyeSegs) {
+        if (seg != 0) {
+            gSPSegment(POLY_OPA_DISP++, seg, (uintptr_t)SEGMENTED_TO_VIRTUAL((void*)eye));
+        }
+    }
+    if (d.mouth != nullptr) {
+        gSPSegment(POLY_OPA_DISP++, d.mouthSeg, (uintptr_t)SEGMENTED_TO_VIRTUAL((void*)d.mouth));
+    }
+    if (d.flex) {
+        func_80034BA0(play, &st.skel, nullptr, nullptr, &p->actor, 255);
+    } else {
+        Gfx_SetupDL_25Opa(play->state.gfxCtx);
+        SkelAnime_DrawSkeletonOpa(play, &st.skel, nullptr, nullptr, &p->actor);
+    }
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 namespace {
 
 void CoopPlayer_Init(Actor* actor, PlayState* play);
@@ -1774,6 +1919,9 @@ void OnPlayDestroyed() {
     for (s16& h : sAHeldFrames) {
         h = 0;
     }
+    for (SkinState& sk : sSkins) {
+        sk.ready = false; // their tables were on the old scene's heap
+    }
     sOwnerSlot = 0;
     for (Slot& s : sSlots) {
         s.menuOpen = false;
@@ -1968,6 +2116,17 @@ extern "C" u8 CouchCoop_Player1Falls(PlayState* play, Player* player) {
 extern "C" void CouchCoop_FilterPlayer1Input(PlayState* play, Input* input) {
     if (Active()) {
         FilterReviverInput(play, 0, input);
+    }
+}
+
+extern "C" u8 CouchCoop_HasSkin(PlayState* play, Player* player) {
+    return ActiveSkin(play, player) >= 0 ? 1 : 0;
+}
+
+extern "C" void CouchCoop_DrawSkin(PlayState* play, Player* player) {
+    int def = ActiveSkin(play, player);
+    if (def >= 0) {
+        DrawSkin(play, player, def);
     }
 }
 

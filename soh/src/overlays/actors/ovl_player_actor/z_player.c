@@ -12698,7 +12698,8 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
             }
         }
 
-        if (this->stateFlags2 & PLAYER_STATE2_REFLECTION) {
+        u8 coopSkin = CouchCoop_HasSkin(play, this); // SOH [Couch co-op] drawn as another character
+        if ((this->stateFlags2 & PLAYER_STATE2_REFLECTION) && !coopSkin) {
             f32 sp78 = ((u16)(play->gameplayFrames * 600) * M_PI) / 0x8000;
             f32 sp74 = ((u16)(play->gameplayFrames * 1000) * M_PI) / 0x8000;
 
@@ -12723,7 +12724,18 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         gSPClearGeometryMode(POLY_OPA_DISP++, G_CULL_BOTH);
         gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH);
 
-        Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+        if (coopSkin) {
+            // Run Link's draw for what it computes (sword collider, hands, feet, held things), drop
+            // what it drew, and draw the character instead.
+            Gfx* savedOpa = POLY_OPA_DISP;
+            Gfx* savedXlu = POLY_XLU_DISP;
+            Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+            POLY_OPA_DISP = savedOpa;
+            POLY_XLU_DISP = savedXlu;
+            CouchCoop_DrawSkin(play, this);
+        } else {
+            Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+        }
 
         if (this->invincibilityTimer > 0) {
             POLY_OPA_DISP = Play_SetFog(play, POLY_OPA_DISP);
