@@ -24,6 +24,31 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      - name: Use Google's Maven Central mirror
+        run: |
+          # Maven Central often answers shared CI runners with HTTP 429 (Too Many Requests).
+          # Point every Maven Central repository at Google's mirror of it instead.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-central-mirror.gradle <<'EOF2'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def redirect = { repos ->
+              repos.withType(MavenArtifactRepository).configureEach { repo ->
+                  if (repo.url.toString().contains('repo.maven.apache.org') || repo.url.toString().contains('repo1.maven.org')) {
+                      repo.url = mirror
+                  }
+              }
+          }
+          settingsEvaluated { settings ->
+              redirect(settings.pluginManagement.repositories)
+              redirect(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects { project ->
+              redirect(project.buildscript.repositories)
+              redirect(project.repositories)
+          }
+          EOF2
 
       - name: NDK 26, platform 31, CMake 3.31.5, Ninja
         run: |
