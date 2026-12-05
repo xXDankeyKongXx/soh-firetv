@@ -11,6 +11,7 @@
 #include "soh/Enhancements/cosmetics/CosmeticsEditor.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/OTRGlobals.h"
+#include "soh/frame_interpolation.h"
 
 extern "C" {
 #include "z64.h"
@@ -538,7 +539,11 @@ void DrawPlayerHud(PlayState* play, Gfx** gfx, int player, bool right, s16 edgeX
     }
 }
 
-void DrawSplitHud(PlayState* play) {
+} // namespace
+
+// Outside the anonymous namespace: OPEN_DISPS declares the frame-interpolation functions locally,
+// and inside an anonymous namespace those declarations would get internal linkage.
+static void DrawSplitHud(PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
 
@@ -558,6 +563,8 @@ void DrawSplitHud(PlayState* play) {
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
+
+namespace {
 
 void CoopPlayer_Init(Actor* actor, PlayState* play);
 void CoopPlayer_Update(Actor* actor, PlayState* play);
