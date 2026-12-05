@@ -1268,6 +1268,7 @@ void Actor_Init(Actor* actor, PlayState* play) {
 }
 
 void Actor_Destroy(Actor* actor, PlayState* play) {
+    CouchCoop_OnActorDestroyed(actor); // SOH [Couch co-op]
     if (actor->destroy != NULL) {
         actor->destroy(actor, play);
         actor->destroy = NULL;
@@ -2667,7 +2668,9 @@ void Actor_UpdateAll(PlayState* play, ActorContext* actorCtx) {
                     if (actor->colorFilterTimer != 0) {
                         actor->colorFilterTimer--;
                     }
+                    Actor* coopSaved = CouchCoop_BeginOwnedActor(play, actor); // SOH [Couch co-op]
                     actor->update(actor, play);
+                    CouchCoop_EndOwnedActor(play, coopSaved);
                     GameInteractor_ExecuteOnActorUpdate(actor);
                     func_8003F8EC(play, &play->colCtx.dyna, actor);
                 }
@@ -2774,7 +2777,9 @@ void Actor_Draw(PlayState* play, Actor* actor) {
         }
     }
 
+    Actor* coopSaved = CouchCoop_BeginOwnedActor(play, actor); // SOH [Couch co-op]
     actor->draw(actor, play);
+    CouchCoop_EndOwnedActor(play, coopSaved);
 
     if (actor->colorFilterTimer != 0) {
         if (actor->colorFilterParams & 0x2000) {
@@ -3403,11 +3408,13 @@ Actor* Actor_Spawn(ActorContext* actorCtx, PlayState* play, s16 actorId, f32 pos
     if (actorId == ACTOR_PLAYER && gCouchCoopSpawningSlot >= 0) {
         CouchCoop_PrepareSpawnedActor(play, actor);
     }
+    Actor* coopSaved = CouchCoop_OnActorSpawned(play, actor); // things an extra Link spawns
     // #endregion
 
     temp = gSegments[6];
     Actor_Init(actor, play);
     gSegments[6] = temp;
+    CouchCoop_EndOwnedActor(play, coopSaved); // SOH [Couch co-op]
 
     return actor;
 }

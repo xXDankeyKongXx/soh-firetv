@@ -58,6 +58,16 @@ struct Slot {
     s16 koTimer = 0;         // frames until respawn after a knockout
     s16 lostTimer = 0;       // frames spent lost (no floor / far away)
     s8 tagState = -1;        // name tag color currently shown (0 normal, 1 low health)
+    // Own item buttons, laid out like gSaveContext.equips.buttonItems: [1..3] C-left/down/right,
+    // [4..7] D-up/down/left/right ([0], the B button, stays Player 1's sword).
+    u8 items[8] = { ITEM_NONE, ITEM_NONE, ITEM_NONE, ITEM_NONE, ITEM_NONE, ITEM_NONE, ITEM_NONE, ITEM_NONE };
+    bool itemsLoaded = false;
+    // Own item menu (Start).
+    bool menuOpen = false;
+    s8 cursor = 0;
+    s8 stickDir = 0;     // direction the stick is held in the menu (0 none, 1..4)
+    s16 stickRepeat = 0; // frames until the held direction moves again
+    s16 menuMessage = 0; // frames left to show the "set" hint after assigning
 };
 
 Slot sSlots[COOP_MAX_PLAYERS]; // index 0 = Player 1 (never spawned), 1..3 = players 2-4
@@ -245,15 +255,6 @@ void AssignControllers(bool coop, int players) {
 
 // ---- Extra Links ------------------------------------------------------------------------------
 
-s32 SwordItem() {
-    u8 item = gSaveContext.equips.buttonItems[0];
-    if (item == ITEM_SWORD_KOKIRI || item == ITEM_SWORD_MASTER || item == ITEM_SWORD_BGS ||
-        item == ITEM_SWORD_KNIFE) {
-        return item;
-    }
-    return ITEM_NONE;
-}
-
 void PlaceNearPlayer1(Player* p, Player* p1, int slot) {
     static const f32 kOffsets[COOP_MAX_PLAYERS][2] = { { 0, 0 }, { -45, -35 }, { 45, -35 }, { 0, -70 } };
     f32 s = Math_SinS(p1->actor.shape.rot.y);
@@ -273,6 +274,286 @@ bool Player1Ready(PlayState* play, Player* p1) {
     return p1 != nullptr && gSaveContext.gameMode == GAMEMODE_NORMAL && play->transitionTrigger == TRANS_TRIGGER_OFF &&
            play->csCtx.state == CS_STATE_IDLE &&
            !(p1->stateFlags1 & (PLAYER_STATE1_LOADING | PLAYER_STATE1_DEAD | PLAYER_STATE1_IN_CUTSCENE));
+}
+
+// ---- Per-player items -------------------------------------------------------------------------
+// Each extra Link has its own C and D-pad items, chosen in its own item menu (Start). While that
+// Link updates, its items are swapped into gSaveContext.equips so the normal item code handles its
+// buttons; the item bag and ammo stay shared. Only items whose effects belong to the Link using
+// them are offered (no ocarina, bottles, masks, spells, lens or magic arrows: those act on the
+// whole game).
+
+const u8 kCoopItems[] = { ITEM_STICK,     ITEM_NUT,      ITEM_BOMB,     ITEM_BOMBCHU, ITEM_SLINGSHOT,
+                          ITEM_BOOMERANG, ITEM_BOW,      ITEM_HOOKSHOT, ITEM_LONGSHOT, ITEM_HAMMER };
+#define COOP_ITEM_BUTTONS 8 // buttonItems layout: 0 = B, 1..3 = C, 4..7 = D-pad
+
+bool CoopItemAllowed(u8 item) {
+    return std::find(std::begin(kCoopItems), std::end(kCoopItems), item) != std::end(kCoopItems);
+}
+
+bool CoopItemAgeOk(u8 item) {
+    return CVarGetInteger(CVAR_CHEAT("TimelessEquipment"), 0) || gItemAgeReqs[item] == 9 /* AGE_REQ_NONE */ ||
+           gItemAgeReqs[item] == gSaveContext.linkAge;
+}
+
+// What `item` resolves to right now: what's in its inventory slot (so a Hookshot becomes the
+// Longshot once upgraded), or ITEM_NONE if it isn't owned or can't be used at this age.
+u8 CoopUsableItem(u8 item) {
+    if (item == ITEM_NONE || item >= ITEM_NONE_FE || SLOT(item) >= ARRAY_COUNT(gSaveContext.inventory.items)) {
+        return ITEM_NONE;
+    }
+    u8 have = INV_CONTENT(item);
+    if (have == ITEM_NONE || !CoopItemAllowed(have) || !CoopItemAgeOk(have)) {
+        return ITEM_NONE;
+    }
+    return have;
+}
+
+void LoadItems(int slot) {
+    Slot& s = sSlots[slot];
+    s.itemsLoaded = true;
+    std::fill(std::begin(s.items), std::end(s.items), (u8)ITEM_NONE);
+    std::string text = CVarGetString(Key(slot, "Items").c_str(), "");
+    size_t pos = 0;
+    for (int i = 1; i < COOP_ITEM_BUTTONS && pos < text.size(); i++) {
+        size_t comma = text.find(',', pos);
+        std::string part = text.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        int value = atoi(part.c_str());
+        s.items[i] = (value > 0 && value < ITEM_NONE_FE && CoopItemAllowed((u8)value)) ? (u8)value : (u8)ITEM_NONE;
+        if (comma == std::string::npos) {
+            break;
+        }
+        pos = comma + 1;
+    }
+}
+
+void SaveItems(int slot) {
+    std::string text;
+    for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
+        if (i > 1) {
+            text += ",";
+        }
+        text += std::to_string(sSlots[slot].items[i]);
+    }
+    CVarSetString(Key(slot, "Items").c_str(), text.c_str());
+    Ship::Context::GetInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+}
+
+const u8* ItemsFor(int slot) {
+    Slot& s = sSlots[slot];
+    if (!s.itemsLoaded) {
+        LoadItems(slot);
+    }
+    return s.items;
+}
+
+// Swapping an extra Link's items in and out of the save context around its update.
+struct EquipSwap {
+    u8 buttonItems[8];
+    u8 cButtonSlots[7];
+    u8 buttonStatus[9];
+};
+bool sItemsSwapped = false;
+
+void SwapItemsIn(int slot, EquipSwap& saved) {
+    SaveContext& sc = gSaveContext;
+    memcpy(saved.buttonItems, sc.equips.buttonItems, sizeof(saved.buttonItems));
+    memcpy(saved.cButtonSlots, sc.equips.cButtonSlots, sizeof(saved.cButtonSlots));
+    memcpy(saved.buttonStatus, sc.buttonStatus, sizeof(saved.buttonStatus));
+
+    // When the game has every C button off (shops, minigames, some rooms), items are off for
+    // everyone; otherwise each player's own buttons are on.
+    bool blocked = sc.buttonStatus[1] == BTN_DISABLED && sc.buttonStatus[2] == BTN_DISABLED &&
+                   sc.buttonStatus[3] == BTN_DISABLED;
+    const u8* items = ItemsFor(slot);
+    for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
+        u8 item = CoopUsableItem(items[i]);
+        sc.equips.buttonItems[i] = item;
+        sc.equips.cButtonSlots[i - 1] = (item == ITEM_NONE) ? SLOT_NONE : SLOT(item);
+        u8 status = (blocked || item == ITEM_NONE) ? BTN_DISABLED : BTN_ENABLED;
+        sc.buttonStatus[(i <= 3) ? i : i + 1] = status; // D-pad statuses sit at 5..8
+    }
+    sItemsSwapped = true;
+}
+
+void SwapItemsOut(const EquipSwap& saved) {
+    SaveContext& sc = gSaveContext;
+    memcpy(sc.equips.buttonItems, saved.buttonItems, sizeof(saved.buttonItems));
+    memcpy(sc.equips.cButtonSlots, saved.cButtonSlots, sizeof(saved.cButtonSlots));
+    memcpy(sc.buttonStatus, saved.buttonStatus, sizeof(saved.buttonStatus));
+    sItemsSwapped = false;
+}
+
+// Things an extra Link spawns belong to it (see CouchCoop.h).
+struct OwnedActor {
+    Actor* actor;
+    s8 slot;
+};
+OwnedActor sOwned[32];
+int sOwnedCount = 0;
+s8 sOwnerSlot = 0; // extra Link whose actions are running right now (0 = none)
+
+struct OwnerFrame {
+    Actor* head;
+    s8 ownerSlot;
+};
+OwnerFrame sOwnerStack[8];
+int sOwnerDepth = 0;
+
+int FindOwned(const Actor* actor) {
+    for (int i = 0; i < sOwnedCount; i++) {
+        if (sOwned[i].actor == actor) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void ForgetOwned(int index) {
+    sOwned[index] = sOwned[--sOwnedCount];
+}
+
+// An extra Link is leaving: whatever it was holding or had in flight goes with it.
+void KillOwnedActors(int slot) {
+    for (int i = sOwnedCount - 1; i >= 0; i--) {
+        if (sOwned[i].slot == slot) {
+            Actor* a = sOwned[i].actor;
+            ForgetOwned(i);
+            a->parent = nullptr;
+            a->child = nullptr;
+            Actor_Kill(a);
+        }
+    }
+}
+
+// ---- Item menu --------------------------------------------------------------------------------
+// Start opens a small menu for that player (in their own half when split). Stick moves the cursor;
+// pressing a C button or a D-pad direction puts the highlighted item on that button (pressing it
+// again takes it off); A on "Warp to P1" warps back to Player 1; B or Start closes.
+
+#define COOP_MENU_COLUMNS 5
+
+void MenuSfx(u16 sfx) {
+    Audio_PlaySoundGeneral(sfx, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale, &gSfxDefaultFreqAndVolScale,
+                           &gSfxDefaultReverb);
+}
+
+// Items this player can pick from right now, in menu order.
+std::vector<u8> MenuItems() {
+    std::vector<u8> list;
+    for (u8 item : kCoopItems) {
+        if (CoopUsableItem(item) == item) { // skips the Hookshot once it's the Longshot
+            list.push_back(item);
+        }
+    }
+    return list;
+}
+
+// Button index (buttonItems layout) for an item button pressed this frame, or -1.
+int PressedItemButton(const Input& in) {
+    static const u16 kButtons[COOP_ITEM_BUTTONS] = { 0,       BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT,
+                                                     BTN_DUP, BTN_DDOWN, BTN_DLEFT, BTN_DRIGHT };
+    for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
+        if (CHECK_BTN_ALL(in.press.button, kButtons[i])) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void Warp(Player* p, Player* p1, int slot, PlayState* play);
+
+void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Input& in) {
+    Slot& s = sSlots[slot];
+    std::vector<u8> items = MenuItems();
+    int count = (int)items.size() + 1; // + "Warp to P1"
+    s.cursor = std::clamp<s8>(s.cursor, 0, (s8)(count - 1));
+    if (s.menuMessage > 0) {
+        s.menuMessage--;
+    }
+
+    if (CHECK_BTN_ANY(in.press.button, BTN_B | BTN_START)) {
+        s.menuOpen = false;
+        MenuSfx(NA_SE_SY_CANCEL);
+        return;
+    }
+
+    // Stick: move on the first push, then repeat while held.
+    s8 dir = 0;
+    if (in.rel.stick_x > 40) {
+        dir = 1;
+    } else if (in.rel.stick_x < -40) {
+        dir = 2;
+    } else if (in.rel.stick_y > 40) {
+        dir = 3;
+    } else if (in.rel.stick_y < -40) {
+        dir = 4;
+    }
+    bool move = false;
+    if (dir == 0) {
+        s.stickDir = 0;
+    } else if (dir != s.stickDir) {
+        s.stickDir = dir;
+        s.stickRepeat = 6;
+        move = true;
+    } else if (--s.stickRepeat <= 0) {
+        s.stickRepeat = 2;
+        move = true;
+    }
+    if (move) {
+        int warpIndex = count - 1;
+        int c = s.cursor;
+        int itemCount = (int)items.size();
+        if (dir == 1 && c < warpIndex) {
+            c++;
+        } else if (dir == 2 && c > 0) {
+            c--;
+        } else if (dir == 3) { // up
+            if (c == warpIndex) {
+                c = itemCount > 0 ? ((itemCount - 1) / COOP_MENU_COLUMNS) * COOP_MENU_COLUMNS : c;
+            } else if (c >= COOP_MENU_COLUMNS) {
+                c -= COOP_MENU_COLUMNS;
+            }
+        } else if (dir == 4) { // down
+            c = (c + COOP_MENU_COLUMNS < itemCount) ? c + COOP_MENU_COLUMNS : warpIndex;
+        }
+        if (c != s.cursor) {
+            s.cursor = (s8)c;
+            MenuSfx(NA_SE_SY_CURSOR);
+        }
+    }
+
+    bool onWarp = s.cursor == count - 1;
+    if (onWarp) {
+        if (CHECK_BTN_ALL(in.press.button, BTN_A)) {
+            if (Player1Ready(play, p1)) {
+                Warp(p, p1, slot, play);
+                s.menuOpen = false;
+                MenuSfx(NA_SE_SY_DECIDE);
+            } else {
+                MenuSfx(NA_SE_SY_ERROR);
+            }
+        }
+        return;
+    }
+
+    int button = PressedItemButton(in);
+    if (button > 0) {
+        u8 item = items[s.cursor];
+        if (s.items[button] == item) {
+            s.items[button] = ITEM_NONE; // same button again: take it off
+        } else {
+            for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
+                if (s.items[i] == item || CoopUsableItem(s.items[i]) == item) {
+                    s.items[i] = ITEM_NONE; // an item sits on one button at a time
+                }
+            }
+            s.items[button] = item;
+        }
+        s.menuMessage = 20;
+        SaveItems(slot);
+        MenuSfx(NA_SE_SY_DECIDE);
+    }
 }
 
 // ---- Split screen (2 players) ------------------------------------------------------------------
@@ -321,6 +602,20 @@ bool SplitWanted(PlayState* play) {
 // A third-person camera behind Player 2: follows their facing while they run (but doesn't swing
 // around when they run toward it), snaps behind them while Z is held, and stays out of walls.
 void UpdateFollowCamera(PlayState* play, Player* p, const Input* input) {
+    if (p->stateFlags1 & PLAYER_STATE1_FIRST_PERSON) {
+        // Aiming (bow, slingshot, hookshot, boomerang) or looking around: see through their eyes.
+        // Pitch is positive looking down, like the arrows they fire.
+        s16 yaw = p->actor.focus.rot.y;
+        s16 pitch = p->actor.focus.rot.x;
+        Vec3f dir = { Math_SinS(yaw) * Math_CosS(pitch), -Math_SinS(pitch), Math_CosS(yaw) * Math_CosS(pitch) };
+        const Vec3f& head = p->actor.focus.pos;
+        sCam.eye = { head.x + dir.x * 12.0f, head.y + dir.y * 12.0f, head.z + dir.z * 12.0f };
+        sCam.at = { sCam.eye.x + dir.x * 100.0f, sCam.eye.y + dir.y * 100.0f, sCam.eye.z + dir.z * 100.0f };
+        sCam.yaw = yaw;
+        sCam.valid = true;
+        return;
+    }
+
     bool adult = LINK_IS_ADULT;
     Vec3f focus = p->actor.world.pos;
     focus.y += adult ? 58.0f : 42.0f;
@@ -447,7 +742,7 @@ void DrawSmallNumber(Gfx** gfx, s32 value, s16 right, s16 y, u8 r, u8 g, u8 b, u
 
 // One player's HUD in one half. `right` mirrors the layout against the right edge.
 void DrawPlayerHud(PlayState* play, Gfx** gfx, int player, bool right, s16 edgeX, s16 health, s16 healthCapacity,
-                   s16 magic, bool hasMagic, bool itemsUsable) {
+                   s16 magic, bool hasMagic, const u8* items, bool showDpad) {
     const StockHudAlphas& al = sStockAlphas;
     const s16 margin = 10, top = 12;
     const s16 bSize = 26, heart = 10, perRow = 10;
@@ -504,19 +799,36 @@ void DrawPlayerHud(PlayState* play, Gfx** gfx, int player, bool right, s16 edgeX
     Color_RGB8 cColor = { 255, 160, 0 };
     for (int i = 0; i < 3; i++) {
         u8 a = (u8)std::min<u16>(cAlphas[i], 255);
-        if (!itemsUsable) {
-            a = a / 3; // Player 2 gets their own items in a later update; shown dimmed for now
-        }
         s16 x = X(heartsLeft - 4 + i * itemStep, itemSize);
         DrawButtonCircle(gfx, x, y, itemSize, cColor, a);
-        u8 item = gSaveContext.equips.buttonItems[i + 1];
-        if (item == ITEM_NONE) {
+        u8 item = items[i + 1];
+        if (item == ITEM_NONE || item >= ITEM_NONE_FE) {
             continue;
         }
         DrawItemIcon(gfx, item, x + 2, y + 2, itemSize - 4, a);
         s32 ammo = AmmoFor(item);
         if (ammo >= 0) {
             DrawSmallNumber(gfx, ammo, x + itemSize + 2, y + itemSize - 6, 255, 255, 255, a);
+        }
+    }
+
+    // D-pad items: a small cross to the side of the C buttons (up, down, left, right).
+    if (showDpad) {
+        const s16 d = 11, gap = 1;
+        u8 a = (u8)std::min<u16>(al.cLeft, 255);
+        s16 cx = heartsLeft - 4 + 3 * itemStep + 4 + d; // center cell, written for the left side
+        s16 cy = y + 9;                                  // keeps the top cell clear of the magic bar
+        const s16 offsets[4][2] = { { 0, -(d + gap) }, { 0, d + gap }, { -(d + gap), 0 }, { d + gap, 0 } };
+        Color_RGB8 dColor = { 200, 200, 200 };
+        for (int i = 0; i < 4; i++) {
+            s16 ox = right ? -offsets[i][0] : offsets[i][0]; // left/right swap when mirrored
+            s16 x = X(cx + ox, d);
+            s16 yy = cy + offsets[i][1];
+            DrawButtonCircle(gfx, x, yy, d, dColor, a / 2);
+            u8 item = items[i + 4];
+            if (item != ITEM_NONE && item < ITEM_NONE_FE) {
+                DrawItemIcon(gfx, item, x + 1, yy + 1, d - 2, a);
+            }
         }
     }
 
@@ -553,13 +865,140 @@ static void DrawSplitHud(PlayState* play) {
     // Divider between the halves.
     FillRect(&OVERLAY_DISP, SCREEN_WIDTH / 2 - 1, 0, SCREEN_WIDTH / 2 + 1, SCREEN_HEIGHT, 0, 0, 0, 255);
 
+    u8 p1Items[COOP_ITEM_BUTTONS];
+    for (int i = 0; i < COOP_ITEM_BUTTONS; i++) {
+        p1Items[i] = gSaveContext.equips.buttonItems[i];
+    }
     DrawPlayerHud(play, &OVERLAY_DISP, 0, false, leftEdge, gSaveContext.health, gSaveContext.healthCapacity,
-                  gSaveContext.magic, gSaveContext.magicLevel > 0, true);
+                  gSaveContext.magic, gSaveContext.magicLevel > 0, p1Items,
+                  CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0) != 0);
 
     const Slot& s2 = sSlots[1];
     s16 p2Health = (s2.actor != nullptr) ? s2.health : 0;
+    u8 p2Items[COOP_ITEM_BUTTONS];
+    const u8* own = ItemsFor(1);
+    for (int i = 0; i < COOP_ITEM_BUTTONS; i++) {
+        p2Items[i] = (i == 0) ? (u8)ITEM_NONE : CoopUsableItem(own[i]);
+    }
     DrawPlayerHud(play, &OVERLAY_DISP, 1, true, rightEdge, p2Health, MaxHealth(), s2.magic,
-                  gSaveContext.magicLevel > 0, false);
+                  gSaveContext.magicLevel > 0, p2Items, true);
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// The open item menus, each in its player's own area of the screen (outside the anonymous
+// namespace for the same OPEN_DISPS reason as DrawSplitHud).
+static void DrawItemMenus(PlayState* play) {
+    if (play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0) {
+        return; // Player 1's pause menu is up
+    }
+    int players = PlayerCount();
+    bool any = false;
+    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+        any |= sSlots[slot].menuOpen && sSlots[slot].actor != nullptr;
+    }
+    if (!any) {
+        return;
+    }
+
+    struct Label {
+        s16 x, y;
+        Color_RGB8 color;
+        std::string text;
+    };
+    std::vector<Label> labels;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+
+    s16 leftEdge = OTRGetRectDimensionFromLeftEdge(0.0f);
+    s16 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    const s16 cell = 28, icon = 20, pad = 6, titleH = 14, labelH = 8, warpH = 16, hintH = 12;
+    const s16 width = COOP_MENU_COLUMNS * cell + pad * 2;
+
+    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+        Slot& s = sSlots[slot];
+        if (!s.menuOpen || s.actor == nullptr) {
+            continue;
+        }
+        std::vector<u8> items = MenuItems();
+        int rows = std::max(1, ((int)items.size() + COOP_MENU_COLUMNS - 1) / COOP_MENU_COLUMNS);
+        s16 height = titleH + rows * (cell + labelH) + warpH + hintH + pad * 2;
+
+        s16 x0, y0;
+        if (SplitShown() && slot == 1) {
+            x0 = SCREEN_WIDTH / 2 + (rightEdge - SCREEN_WIDTH / 2 - width) / 2; // middle of Player 2's half
+            y0 = 76;
+        } else if (slot == 2) {
+            x0 = leftEdge + 12;
+            y0 = SCREEN_HEIGHT - height - 16;
+        } else {
+            x0 = rightEdge - width - 12;
+            y0 = (slot == 1) ? 40 : SCREEN_HEIGHT - height - 16;
+        }
+
+        Color_RGB8 tunic = ColorSetting(slot, "Tunic", kDefaultTunic[slot]);
+        FillRect(&OVERLAY_DISP, x0 - 2, y0 - 2, x0 + width + 2, y0 + height + 2, tunic.r, tunic.g, tunic.b, 230);
+        FillRect(&OVERLAY_DISP, x0, y0, x0 + width, y0 + height, 10, 10, 20, 225);
+
+        labels.push_back({ (s16)(x0 + pad), (s16)(y0 + pad), { 255, 255, 255 }, PlayerName(slot) + " ITEMS" });
+
+        s16 gridY = y0 + pad + titleH;
+        if (items.empty()) {
+            labels.push_back({ (s16)(x0 + pad), (s16)(gridY + 10), { 180, 180, 180 }, "No items yet" });
+        }
+        static const char* kButtonNames[COOP_ITEM_BUTTONS] = { "", "CL", "CD", "CR", "DU", "DD", "DL", "DR" };
+        for (int i = 0; i < (int)items.size(); i++) {
+            s16 cx = x0 + pad + (i % COOP_MENU_COLUMNS) * cell;
+            s16 cy = gridY + (i / COOP_MENU_COLUMNS) * (cell + labelH);
+            if (s.cursor == i) {
+                FillRect(&OVERLAY_DISP, cx, cy, cx + cell - 2, cy + cell - 2 + labelH, 255, 255, 255, 70);
+            }
+            DrawItemIcon(&OVERLAY_DISP, items[i], cx + (cell - 2 - icon) / 2, cy + (cell - 2 - icon) / 2, icon, 255);
+            s32 ammo = AmmoFor(items[i]);
+            if (ammo >= 0) {
+                DrawSmallNumber(&OVERLAY_DISP, ammo, cx + cell - 2, cy + cell - 10, 255, 255, 255, 255);
+            }
+            // Which of this player's buttons hold it.
+            for (int b = 1; b < COOP_ITEM_BUTTONS; b++) {
+                if (s.items[b] != ITEM_NONE && CoopUsableItem(s.items[b]) == items[i]) {
+                    Color_RGB8 c = (b <= 3) ? Color_RGB8{ 255, 200, 0 } : Color_RGB8{ 200, 200, 255 };
+                    labels.push_back({ (s16)(cx + (cell - 2 - 16) / 2), (s16)(cy + cell - 2), c, kButtonNames[b] });
+                    break;
+                }
+            }
+            Gfx_SetupDL_39Overlay(play->state.gfxCtx); // DrawItemIcon/DrawSmallNumber leave their own state
+        }
+
+        // "Warp to P1".
+        s16 warpY = gridY + rows * (cell + labelH);
+        bool onWarp = s.cursor == (s8)items.size();
+        FillRect(&OVERLAY_DISP, x0 + pad, warpY, x0 + width - pad, warpY + warpH - 2, onWarp ? 255 : 80,
+                 onWarp ? 255 : 80, onWarp ? 255 : 100, onWarp ? 90 : 60);
+        labels.push_back({ (s16)(x0 + width / 2 - 40), (s16)(warpY + 3), { 255, 255, 255 }, "Warp to P1" });
+
+        // Hint line.
+        s16 hintY = warpY + warpH + 2;
+        if (s.menuMessage > 0) {
+            labels.push_back({ (s16)(x0 + pad), hintY, { 120, 255, 120 }, "Set!" });
+        } else if (onWarp) {
+            labels.push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "A warp  B back" });
+        } else {
+            labels.push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "C/Dpad set B back" });
+        }
+    }
+
+    // Text last, in one pass.
+    GfxPrint printer;
+    GfxPrint_Init(&printer);
+    GfxPrint_Open(&printer, OVERLAY_DISP);
+    for (const Label& l : labels) {
+        GfxPrint_SetColor(&printer, l.color.r, l.color.g, l.color.b, 255);
+        GfxPrint_SetPosPx(&printer, l.x, l.y);
+        GfxPrint_Printf(&printer, "%s", l.text.c_str());
+    }
+    OVERLAY_DISP = GfxPrint_Close(&printer);
+    GfxPrint_Destroy(&printer);
 
     CLOSE_DISPS(play->state.gfxCtx);
 }
@@ -633,17 +1072,20 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     // This player's controller (port = player number - 1).
     s.input = play->state.input[slot];
     Input* input = &s.input;
-    bool regroup = CHECK_BTN_ALL(input->press.button, BTN_START);
+
+    // Start opens this player's own item menu; while it's open their Link stands still.
+    if (s.menuOpen) {
+        UpdateItemMenu(play, slot, p, p1, *input);
+        s.input = {};
+    } else if (CHECK_BTN_ALL(input->press.button, BTN_START) && gSaveContext.gameMode == GAMEMODE_NORMAL) {
+        s.menuOpen = true;
+        s.stickDir = 0;
+        s.menuMessage = 0;
+        MenuSfx(NA_SE_SY_WIN_OPEN);
+        s.input = {};
+    }
     input->cur.button &= ~BTN_START;
     input->press.button &= ~BTN_START;
-
-    // The item buttons aren't handled for non-main Links, so draw the sword ourselves when B is
-    // pressed with empty hands (same sword as Player 1's B button).
-    s32 sword = SwordItem();
-    if (CHECK_BTN_ALL(input->press.button, BTN_B) && sword != ITEM_NONE && Player_GetMeleeWeaponHeld(p) == 0 &&
-        !(p->stateFlags1 & (PLAYER_STATE1_IN_WATER | PLAYER_STATE1_HANGING_OFF_LEDGE | PLAYER_STATE1_CLIMBING_LADDER))) {
-        Player_UseItem(play, p, sword);
-    }
 
     // Damage: the player code plays the hit reaction but doesn't touch the shared hearts for
     // non-main Links, so keep this Link's own health here.
@@ -651,9 +1093,17 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     s8 invincibleBefore = p->invincibilityTimer;
     bool damagedBefore = (p->stateFlags1 & PLAYER_STATE1_DAMAGED) != 0;
 
+    // Run the player code with this Link's own item buttons swapped in; anything it spawns
+    // (arrows, bombs, hookshot...) belongs to it.
+    EquipSwap savedEquips;
+    SwapItemsIn(slot, savedEquips);
+    s8 prevOwner = sOwnerSlot;
+    sOwnerSlot = (s8)slot;
     sInputYawOverride = (slot == 1 && SplitShown()); // split screen: steer relative to own camera
     play->playerUpdate(p, play, input);
     sInputYawOverride = false;
+    sOwnerSlot = prevOwner;
+    SwapItemsOut(savedEquips);
 
     bool tookHit = (invincibleBefore <= 0 && p->invincibilityTimer > 0) ||
                    (!damagedBefore && (p->stateFlags1 & PLAYER_STATE1_DAMAGED));
@@ -687,7 +1137,7 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     } else {
         s.lostTimer = 0;
     }
-    if (Player1Ready(play, p1) && (regroup || s.lostTimer >= COOP_LOST_FRAMES)) {
+    if (Player1Ready(play, p1) && s.lostTimer >= COOP_LOST_FRAMES) {
         Warp(p, p1, slot, play);
     }
 }
@@ -701,6 +1151,10 @@ void CoopPlayer_Destroy(Actor* actor, PlayState* play) {
     int slot = SlotForActor(actor);
 
     NameTag_RemoveAllForActor(actor);
+    if (slot >= 0) {
+        KillOwnedActors(slot);
+        sSlots[slot].menuOpen = false;
+    }
     if (p->skelAnime.skeleton != nullptr) { // fully initialized
         Effect_Delete(play, p->meleeWeaponEffectIndex);
         Collider_DestroyCylinder(play, &p->cylinder);
@@ -757,7 +1211,12 @@ void OnRoomActorsSpawned() {
 
 void OnPlayDestroyed() {
     // All actors (and their name tags) are gone with the old scene.
+    sOwnedCount = 0;
+    sOwnerDepth = 0;
+    sOwnerSlot = 0;
     for (Slot& s : sSlots) {
+        s.menuOpen = false;
+        s.itemsLoaded = false; // another save file may come next
         s.actor = nullptr;
         s.koTimer = 0;
         s.lostTimer = 0;
@@ -857,6 +1316,9 @@ extern "C" void CouchCoop_BeginStockHud(PlayState* play) {
 
 extern "C" void CouchCoop_EndStockHud(PlayState* play) {
     if (!sSplitThisFrame) {
+        if (Active()) {
+            DrawItemMenus(play);
+        }
         return;
     }
     InterfaceContext* ic = &play->interfaceCtx;
@@ -870,6 +1332,7 @@ extern "C" void CouchCoop_EndStockHud(PlayState* play) {
     ic->minimapAlpha = sStockAlphas.minimap;
     ic->startAlpha = sStockAlphas.start;
     DrawSplitHud(play);
+    DrawItemMenus(play);
 }
 
 extern "C" u8 CouchCoop_GetInputYawOverride(s16* yaw) {
@@ -878,6 +1341,60 @@ extern "C" u8 CouchCoop_GetInputYawOverride(s16* yaw) {
     }
     *yaw = sCam.yaw;
     return 1;
+}
+
+extern "C" u8 CouchCoop_ItemsSwappedIn(void) {
+    return sItemsSwapped ? 1 : 0;
+}
+
+extern "C" Actor* CouchCoop_BeginOwnedActor(PlayState* play, Actor* actor) {
+    if (sOwnedCount == 0 || sOwnerDepth >= (int)ARRAY_COUNT(sOwnerStack)) {
+        return nullptr;
+    }
+    int index = FindOwned(actor);
+    if (index < 0) {
+        return nullptr;
+    }
+    s8 slot = sOwned[index].slot;
+    Player* owner = sSlots[slot].actor;
+    if (owner == nullptr || owner->actor.update == nullptr) {
+        return nullptr;
+    }
+    // GET_PLAYER reads the head of the PLAYER list; point it at the owner for this call.
+    ActorListEntry& list = play->actorCtx.actorLists[ACTORCAT_PLAYER];
+    sOwnerStack[sOwnerDepth++] = { list.head, sOwnerSlot };
+    list.head = &owner->actor;
+    sOwnerSlot = slot; // whatever it spawns belongs to the same player
+    return &owner->actor;
+}
+
+extern "C" void CouchCoop_EndOwnedActor(PlayState* play, Actor* saved) {
+    if (saved == nullptr || sOwnerDepth <= 0) {
+        return;
+    }
+    const OwnerFrame& frame = sOwnerStack[--sOwnerDepth];
+    play->actorCtx.actorLists[ACTORCAT_PLAYER].head = frame.head;
+    sOwnerSlot = frame.ownerSlot;
+}
+
+extern "C" Actor* CouchCoop_OnActorSpawned(PlayState* play, Actor* actor) {
+    if (sOwnerSlot <= 0 || actor == nullptr || actor->id == ACTOR_PLAYER) {
+        return nullptr;
+    }
+    if (sOwnedCount < (int)ARRAY_COUNT(sOwned)) {
+        sOwned[sOwnedCount++] = { actor, sOwnerSlot };
+    }
+    return CouchCoop_BeginOwnedActor(play, actor);
+}
+
+extern "C" void CouchCoop_OnActorDestroyed(Actor* actor) {
+    if (sOwnedCount == 0) {
+        return;
+    }
+    int index = FindOwned(actor);
+    if (index >= 0) {
+        ForgetOwned(index);
+    }
 }
 
 extern "C" u8 CouchCoop_IsActive(void) {

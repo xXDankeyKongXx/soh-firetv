@@ -63,17 +63,27 @@ controller.
 Set up in the launcher under **Co-op**: turn it on, choose 2–4 players, then give each player a name (up to 8
 characters, shown over their head), a tunic color and a hair color. Settings are the `gCoop.*` CVars.
 
-- Each extra player is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield and
-  Z-targeting. Player 1 keeps the camera, the item buttons, the menus and the shared hearts.
-- Extra players have their own health. Knocked out, they come back next to Player 1 after 5 seconds. Anyone who falls
-  out of the level or ends up far behind is pulled back to Player 1, and **Start** does that on demand.
+- Each extra player is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield,
+  Z-targeting and items. Player 1 keeps the main camera, the pause menu and the shared hearts.
+- **Own items:** each extra player presses **Start** to open their own item menu (in their half when split). Move
+  with the stick, then press a C button or a D-pad direction to put the highlighted item there (again to take it off).
+  **Warp to P1** brings them back to Player 1; **B** or **Start** closes. Their Link stands still while it's open.
+  Choices are saved per player (`gCoop.P<n>.Items`).
+- Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
+  hookshot/longshot and Megaton Hammer. The item bag and ammo are shared. Items that act on the whole game (ocarina,
+  bottles, masks, magic spells, Lens of Truth, magic arrows) stay Player 1's. Aiming shows a first-person view in
+  Player 2's half.
+- Extra players have their own health. Knocked out, they come back next to Player 1 after 5 seconds; anything they
+  had in flight disappears with them. Anyone who falls out of the level or ends up far behind is pulled back to
+  Player 1.
 - Controllers: with a gamepad for everyone, gamepads go to players 1–4 in connection order. With one gamepad fewer,
   Player 1 plays with the remote and the gamepads go to players 2–4.
 - Player 1's color shows on the Kokiri tunic only, so Goron and Zora tunics still look like what they are.
 - With co-op on, controllers 2–4 no longer reach the original game's debug features (frame advance, language switch,
   camera debug keys).
-- Code: `soh/soh/Enhancements/coop/CouchCoop.cpp`, plus small hooks in `z_actor.c` (spawning) and `z_player_lib.c`
-  (colors).
+- Code: `soh/soh/Enhancements/coop/CouchCoop.cpp`, plus small hooks in `z_actor.c` (spawning, and pointing
+  `GET_PLAYER` at the right Link while its arrows/bombs/hookshot update), `z_player.c` (item buttons) and
+  `z_player_lib.c` (colors).
 
 ## Voice (Alexa)
 

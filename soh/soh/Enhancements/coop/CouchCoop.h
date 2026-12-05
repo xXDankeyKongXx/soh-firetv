@@ -5,9 +5,10 @@
 //
 // Extra players are real Player actors running the normal player code with their own controller
 // input, the way Dark Link works (z_en_torch2.c). They live in the NPC actor category, so the
-// player code treats them as "not the main player": no camera, HUD, dialogue, item buttons or
-// shared hearts. Player 1 keeps all of that. Each extra Link has its own health, is pulled back to
-// Player 1 when it falls behind, and comes back a few seconds after being knocked out.
+// player code treats them as "not the main player": no camera, HUD, dialogue or shared hearts.
+// Player 1 keeps all of that. Each extra Link has its own health and its own C/D-pad items (set
+// from its own item menu on Start), is pulled back to Player 1 when it falls behind, and comes
+// back a few seconds after being knocked out. Ammo and the item bag are shared.
 //
 // Settings (written by the Fire TV launcher):
 //   gCoop.Enabled        0/1
@@ -15,6 +16,7 @@
 //   gCoop.P<n>.Name      up to 8 characters, shown over that player's head (n = 1..4)
 //   gCoop.P<n>.Tunic     0xRRGGBB tunic color (Player 1: Kokiri tunic only)
 //   gCoop.P<n>.Hair      0xRRGGBB hair color
+//   gCoop.P<n>.Items     players 2-4: their C-left,C-down,C-right,D-up,D-down,D-left,D-right items
 
 #include <z64.h>
 
@@ -64,6 +66,22 @@ void CouchCoop_EndStockHud(PlayState* play);
 // Camera_GetInputDirYaw override: while Player 2 updates in split screen, their stick is relative
 // to their own camera. Returns 1 and sets *yaw when overriding.
 u8 CouchCoop_GetInputYawOverride(s16* yaw);
+
+// ---- Per-player items ------------------------------------------------------------------------
+// While an extra Link updates, its own C-button and D-pad items are swapped into
+// gSaveContext.equips so the normal item code runs for it.
+
+// True while an extra Link's items are swapped in: the player code handles its item buttons and
+// treats the D-pad as item buttons.
+u8 CouchCoop_ItemsSwappedIn(void);
+
+// Things an extra Link spawns (arrows, bombs, hookshot, boomerang...) are "owned" by it: while
+// they init, update and draw, GET_PLAYER returns that Link, so they fly from, return to and pull
+// the right player. Begin returns the value to hand to End (NULL when the actor isn't owned).
+Actor* CouchCoop_OnActorSpawned(PlayState* play, Actor* actor);
+Actor* CouchCoop_BeginOwnedActor(PlayState* play, Actor* actor);
+void CouchCoop_EndOwnedActor(PlayState* play, Actor* saved);
+void CouchCoop_OnActorDestroyed(Actor* actor);
 
 #ifdef __cplusplus
 }
