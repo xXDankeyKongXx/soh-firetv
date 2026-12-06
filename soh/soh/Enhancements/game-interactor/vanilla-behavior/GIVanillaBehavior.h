@@ -1561,6 +1561,7 @@ typedef enum {
     // ```
     // #### `args`
     // - `*LinkAnimationHeader`
+    // - `*Player` (the Link lifting; not always Player 1 with couch co-op)
     VB_PLAY_THROW_ANIMATION,
 
     // #### `result`

@@ -35,17 +35,21 @@ void FasterHeavyBlockLift_Register() {
     });
 
     REGISTER_VB_SHOULD(VB_PLAY_THROW_ANIMATION, {
-        Player* player = GET_PLAYER(gPlayState);
-        Actor* interactRangeActor = player->interactRangeActor;
-        s32 interactActorId = interactRangeActor->id;
         LinkAnimationHeader* anim = va_arg(args, LinkAnimationHeader*);
+        // The Link doing the lifting. With couch co-op it isn't always Player 1, whose
+        // interactRangeActor is then empty (reading it crashed when Player 2 lifted something).
+        Player* player = va_arg(args, Player*);
+        Actor* interactRangeActor = (player != nullptr) ? player->interactRangeActor : nullptr;
+        if (interactRangeActor != nullptr) {
+            s32 interactActorId = interactRangeActor->id;
 
-        // Same actor is used for small and large silver rocks, use actor params to identify large ones
-        bool isLargeSilverRock = interactActorId == ACTOR_EN_ISHI && interactRangeActor->params & 1 == 1;
-        if (CVarGetInteger(CVAR_ENHANCEMENT("FasterHeavyBlockLift"), 0) &&
-            (isLargeSilverRock || interactActorId == ACTOR_BG_HEAVY_BLOCK)) {
-            *should = false;
-            LinkAnimation_PlayOnceSetSpeed(gPlayState, &player->skelAnime, anim, 5.0f);
+            // Same actor is used for small and large silver rocks, use actor params to identify large ones
+            bool isLargeSilverRock = interactActorId == ACTOR_EN_ISHI && interactRangeActor->params & 1 == 1;
+            if (CVarGetInteger(CVAR_ENHANCEMENT("FasterHeavyBlockLift"), 0) &&
+                (isLargeSilverRock || interactActorId == ACTOR_BG_HEAVY_BLOCK)) {
+                *should = false;
+                LinkAnimation_PlayOnceSetSpeed(gPlayState, &player->skelAnime, anim, 5.0f);
+            }
         }
     });
 

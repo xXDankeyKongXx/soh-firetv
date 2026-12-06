@@ -5587,7 +5587,7 @@ void func_8083A0F4(PlayState* play, Player* this) {
                 anim = GET_PLAYER_ANIM(PLAYER_ANIMGROUP_carryB, this->modelAnimType);
             }
 
-            if (GameInteractor_Should(VB_PLAY_THROW_ANIMATION, true, anim)) {
+            if (GameInteractor_Should(VB_PLAY_THROW_ANIMATION, true, anim, this)) {
                 LinkAnimation_PlayOnce(play, &this->skelAnime, anim);
             }
         }
