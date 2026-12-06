@@ -68,6 +68,7 @@ class OTRGlobals {
     ~OTRGlobals();
 
     void ScaleImGui();
+    void RefitImGuiToDisplay(); // TV: rescale when the game surface size changes
 
     bool HasMasterQuest();
     bool HasOriginal();

@@ -570,6 +570,7 @@ static void DrawTvNavCursor() {
 }
 
 void Menu::Draw() {
+    OTRGlobals::Instance->RefitImGuiToDisplay(); // every frame, so other windows fit too
     SohTv::EnsureAllGamepadsNavigate();
 
     // Release the game-input block once the B that closed the menu is let go.
@@ -766,6 +767,11 @@ void Menu::DrawElement() {
     if (windowHeight > 800) {
         menuSize.y = windowHeight * 0.9f;
     }
+#ifdef __ANDROID__
+    // TVs can crop the picture's edges (overscan): keep the menu inside the middle 94%.
+    menuSize.x = std::fminf(menuSize.x, windowWidth * 0.94f);
+    menuSize.y = std::fminf(menuSize.y, windowHeight * 0.94f);
+#endif
 
     pos += window->WorkRect.GetSize() / 2 - menuSize / 2;
     ImGui::SetNextWindowPos(pos);

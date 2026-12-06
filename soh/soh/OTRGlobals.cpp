@@ -490,8 +490,38 @@ OTRGlobals::OTRGlobals() {
 OTRGlobals::~OTRGlobals() {
 }
 
+#ifdef __ANDROID__
+// On the TV the game surface is often smaller than the screen (480p/720p render resolution, scaled up
+// by the TV), so a fixed scale made the menus far too big for it. The menus are laid out for a
+// 1280x720 window at scale 1; fit that to the surface, then apply the "Menu size" setting.
+static ImVec2 sFittedDisplaySize = { 0, 0 };
+
+static float TvImGuiScale() {
+    static const float kTvSizes[4] = { 0.85f, 1.0f, 1.15f, 1.3f };
+    ImVec2 display = ImGui::GetIO().DisplaySize;
+    float fit = (display.x > 0 && display.y > 0) ? std::min(display.x / 1280.0f, display.y / 720.0f) : 1.0f;
+    int option = std::clamp(CVarGetInteger(CVAR_SETTING("ImGuiScale"), 1), 0, 3);
+    sFittedDisplaySize = display;
+    return std::max(0.4f, fit * kTvSizes[option]);
+}
+#endif
+
+void OTRGlobals::RefitImGuiToDisplay() {
+#ifdef __ANDROID__
+    ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x > 0 && display.y > 0 &&
+        (display.x != sFittedDisplaySize.x || display.y != sFittedDisplaySize.y)) {
+        ScaleImGui();
+    }
+#endif
+}
+
 void OTRGlobals::ScaleImGui() {
+#ifdef __ANDROID__
+    float scale = TvImGuiScale();
+#else
     float scale = imguiScaleOptionToValue[CVarGetInteger(CVAR_SETTING("ImGuiScale"), defaultImGuiScale)];
+#endif
     float newScale = scale / previousImGuiScale;
     ImGui::GetStyle().ScaleAllSizes(newScale);
     ImGui::GetIO().FontGlobalScale = scale;

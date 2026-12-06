@@ -54,6 +54,11 @@ columns in one continuous grid. Before, a controller couldn't get from one panel
 
 The highlighted item has a thick gold outline so it's easy to find from the couch.
 
+The menu now fits the TV: it's sized from the game's actual picture size (the 480p/720p/1080p render resolution),
+as if it were a 1280×720 window, and kept inside the middle 94% of the screen in case the TV crops the edges.
+**Settings → ImGui Menu Scaling** (Small / Normal / Large / X-Large) makes it a bit smaller or bigger than that.
+Before, it used a fixed 2–3× zoom meant for phones, which overflowed the screen at TV render resolutions.
+
 A hint bar at the bottom of the menu shows these buttons. The game ignores controller input while the menu is open.
 The remote and a Bluetooth gamepad can both drive the menu at the same time. Before, the menu followed only one
 controller.
