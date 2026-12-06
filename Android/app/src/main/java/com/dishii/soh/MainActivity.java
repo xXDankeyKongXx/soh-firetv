@@ -586,7 +586,36 @@ public class MainActivity extends SDLActivity{
         } else {
             // No setup needed, still need to count down
             applyTvConfigPreset(targetRootFolder);
+            copyBundledArchive(targetRootFolder, "dank.o2r");
             setupLatch.countDown();
+        }
+    }
+
+    /**
+     * Copies an extra resource archive that ships inside the app (dank.o2r: the Quest Bag and
+     * Scooter icons and names) next to soh.otr, whenever it differs. The game loads it at start.
+     */
+    private void copyBundledArchive(File targetRootFolder, String name) {
+        File dest = new File(targetRootFolder, name);
+        try (InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) data.write(buffer, 0, read);
+            byte[] bytes = data.toByteArray();
+            if (dest.exists() && dest.length() == bytes.length) {
+                byte[] old = new byte[bytes.length];
+                try (InputStream f = new java.io.FileInputStream(dest)) {
+                    int off = 0, n;
+                    while (off < old.length && (n = f.read(old, off, old.length - off)) > 0) off += n;
+                }
+                if (java.util.Arrays.equals(old, bytes)) return;
+            }
+            try (OutputStream out = new FileOutputStream(dest)) {
+                out.write(bytes);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
         }
     }
 
@@ -680,6 +709,7 @@ public class MainActivity extends SDLActivity{
         }
 
         applyTvConfigPreset(targetRootFolder);
+        copyBundledArchive(targetRootFolder, "dank.o2r");
         hideStatusSoon();
         setupLatch.countDown();
     }

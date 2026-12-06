@@ -82,6 +82,7 @@ Sail* Sail::Instance;
 #endif
 
 #include "Enhancements/mods.h"
+#include "Enhancements/QuestBag/QuestBag.h"
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "Enhancements/randomizer/draw.h"
 #include <libultraship/libultraship.h>
@@ -274,6 +275,11 @@ OTRGlobals::OTRGlobals() {
     std::string sohOtrPath = Ship::Context::GetPathRelativeToAppBundle("soh.otr");
     if (std::filesystem::exists(sohOtrPath)) {
         OTRFiles.push_back(sohOtrPath);
+    }
+    // Quest Bag and Scooter art (dank-oot-mod), copied next to soh.otr by the Fire TV app
+    std::string dankPath = Ship::Context::LocateFileAcrossAppDirs("dank.o2r", appShortName);
+    if (std::filesystem::exists(dankPath)) {
+        OTRFiles.push_back(dankPath);
     }
     std::string patchesPath = Ship::Context::LocateFileAcrossAppDirs("mods", appShortName);
     std::vector<std::string> patchOTRs = {};
@@ -2501,6 +2507,9 @@ extern "C" int CustomMessage_RetrieveIfExists(PlayState* play) {
                play->sceneNum == SCENE_MARKET_ENTRANCE_NIGHT) {
         messageEntry = CustomMessageManager::Instance->RetrieveMessage(customMessageTableID, TEXT_MARKET_GUARD_NIGHT,
                                                                        MF_FORMATTED);
+    }
+    if (textId == TEXT_QUEST_BAG_GET || textId == TEXT_SCOOTER_GET) { // dank-oot-mod items
+        messageEntry = CustomMessageManager::Instance->RetrieveMessage(customMessageTableID, textId, MF_FORMATTED);
     }
     if (textId == TEXT_FISHERMAN_LEAVE && CVarGetInteger(CVAR_ENHANCEMENT("QuitFishingAtDoor"), 0)) {
         messageEntry =

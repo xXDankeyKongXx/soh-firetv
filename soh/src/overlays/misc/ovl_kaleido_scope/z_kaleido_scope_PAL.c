@@ -1,4 +1,6 @@
 #include "z_kaleido_scope.h"
+#include "soh/Enhancements/QuestBag/QuestBagAssets.h"
+#include "soh/Enhancements/QuestBag/QuestBag.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -1082,6 +1084,9 @@ u8 gItemAgeReqs[] = {
     AGE_REQ_NONE,  // ITEM_SCALE_SILVER
     AGE_REQ_NONE,  // ITEM_SCALE_GOLDEN
     AGE_REQ_ADULT, // ITEM_GIANTS_KNIFE
+    // dank-oot-mod (indexes past here are not inventory items)
+    [ITEM_QUEST_BAG] = AGE_REQ_NONE,
+    [ITEM_SCOOTER] = AGE_REQ_CHILD,
 };
 
 u8 gAreaGsFlags[] = {
@@ -1224,10 +1229,13 @@ void KaleidoScope_SetDefaultCursor(PlayState* play) {
     switch (pauseCtx->pageIndex) {
         case PAUSE_ITEM:
             s = pauseCtx->cursorSlot[PAUSE_ITEM];
-            if (gSaveContext.inventory.items[s] == ITEM_NONE) {
+            if (QuestBag_ItemAtPos(s) == ITEM_NONE) {
                 i = s + 1;
                 while (true) {
-                    if (gSaveContext.inventory.items[i] != ITEM_NONE) {
+                    if (i >= 24) {
+                        i = 0;
+                    }
+                    if (QuestBag_ItemAtPos(i) != ITEM_NONE) {
                         break;
                     }
                     i++;
@@ -1239,7 +1247,7 @@ void KaleidoScope_SetDefaultCursor(PlayState* play) {
                         return;
                     }
                 }
-                pauseCtx->cursorItem[PAUSE_ITEM] = gSaveContext.inventory.items[i];
+                pauseCtx->cursorItem[PAUSE_ITEM] = QuestBag_ItemAtPos(i);
                 pauseCtx->cursorSlot[PAUSE_ITEM] = i;
             }
             break;
@@ -2290,7 +2298,7 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
                 (CVarGetInteger(CVAR_ENHANCEMENT("PauseAnyCursor"), 0) == PAUSE_ANY_CURSOR_RANDO_ONLY && IS_RANDO) ||
                 (CVarGetInteger(CVAR_ENHANCEMENT("PauseAnyCursor"), 0) == PAUSE_ANY_CURSOR_ALWAYS_ON);
             if (!pauseCtx->pageIndex &&
-                (!pauseAnyCursor || (gSaveContext.inventory.items[pauseCtx->cursorPoint[PAUSE_ITEM]] !=
+                (!pauseAnyCursor || (QuestBag_ItemAtPos(pauseCtx->cursorPoint[PAUSE_ITEM]) !=
                                      ITEM_NONE))) { // pageIndex == PAUSE_ITEM
                 pauseCtx->infoPanelVtx[16].v.ob[0] = pauseCtx->infoPanelVtx[18].v.ob[0] = WREG(49 + languageOffset);
 
@@ -2453,7 +2461,7 @@ void KaleidoScope_UpdateNamePanel(PlayState* play) {
             ((pauseCtx->pageIndex == PAUSE_EQUIP && pauseCtx->cursorX[PAUSE_EQUIP] != 0 &&
               !CHECK_OWNED_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP] - 1)) ||
              (pauseCtx->pageIndex == PAUSE_ITEM &&
-              gSaveContext.inventory.items[pauseCtx->cursorPoint[PAUSE_ITEM]] == ITEM_NONE))) {
+              QuestBag_ItemAtPos(pauseCtx->cursorPoint[PAUSE_ITEM]) == ITEM_NONE))) {
             pauseCtx->namedItem = PAUSE_ITEM_NONE;
         }
 
@@ -2495,6 +2503,12 @@ void KaleidoScope_UpdateNamePanel(PlayState* play) {
                 osSyncPrintf("J_N=%d  point=%d\n", gSaveContext.language, sp2A);
 
                 const char* textureName = iconNameTextures[sp2A];
+                // dank-oot-mod: the Quest Bag's and Scooter's names (English art only)
+                if (pauseCtx->namedItem == ITEM_QUEST_BAG) {
+                    textureName = gQuestBagItemNameENGTex;
+                } else if (pauseCtx->namedItem == ITEM_SCOOTER) {
+                    textureName = gScooterItemNameENGTex;
+                }
                 memcpy(pauseCtx->nameSegment, textureName, strlen(textureName) + 1);
             }
 
@@ -3140,9 +3154,13 @@ void KaleidoScope_InitVertices(PlayState* play, GraphicsContext* gfxCtx) {
     }
 
     for (phi_t3 = 1; phi_t3 < ARRAY_COUNT(gSaveContext.equips.buttonItems); phi_t3++, phi_t2 += 4) {
-        if (gSaveContext.equips.cButtonSlots[phi_t3 - 1] != ITEM_NONE &&
+        // dank-oot-mod: the outline goes where the item is shown (bag cells draw their own)
+        s32 equippedPos = (gSaveContext.equips.cButtonSlots[phi_t3 - 1] != ITEM_NONE)
+                              ? QuestBag_PosOfInvSlot(gSaveContext.equips.cButtonSlots[phi_t3 - 1])
+                              : -1;
+        if (equippedPos >= 0 && equippedPos < 24 &&
             ((phi_t3 < 4) || CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0))) {
-            phi_t4 = gSaveContext.equips.cButtonSlots[phi_t3 - 1] * 4;
+            phi_t4 = equippedPos * 4;
 
             pauseCtx->itemVtx[phi_t2 + 0].v.ob[0] = pauseCtx->itemVtx[phi_t2 + 2].v.ob[0] =
                 pauseCtx->itemVtx[phi_t4].v.ob[0] - 2;

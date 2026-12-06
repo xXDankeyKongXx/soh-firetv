@@ -1,4 +1,5 @@
 #include "global.h"
+#include "soh/Enhancements/QuestBag/QuestBagAssets.h"
 #include "textures/icon_item_static/icon_item_static.h"
 #include "textures/icon_item_24_static/icon_item_24_static.h"
 #include "textures/parameter_static/parameter_static.h"
@@ -167,6 +168,15 @@ void* gItemIcons[] = {
     gOcarinaBtnIconCLeftTex,
     gOcarinaBtnIconCRightTex,
     gOcarinaBtnIconATex,
+    // dank-oot-mod: no icons for 0x82-0x9B (not inventory items), then the Quest Bag and Scooter
+    gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
+    gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
+    gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
+    gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
+    gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
+    gItemIconSoldOutTex, // 0x82..0x9B
+    gQuestBagIconTex,    // ITEM_QUEST_BAG
+    gScooterIconTex,     // ITEM_SCOOTER
 };
 
 // Used to map item IDs to inventory slots

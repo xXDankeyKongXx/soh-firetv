@@ -1,0 +1,258 @@
+#include "QuestBag.h"
+
+#include <libultraship/bridge.h>
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/item-tables/ItemTableManager.h"
+#include "soh/Enhancements/custom-message/CustomMessageManager.h"
+#include "soh/SaveManager.h"
+#include "soh/OTRGlobals.h"
+
+extern "C" {
+#include "z64.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
+#include "soh/cvar_prefixes.h"
+extern PlayState* gPlayState;
+s32 Object_Spawn(ObjectContext* objectCtx, s16 objectId);
+}
+
+namespace {
+
+#define DSLOT_FREE 22          // adult trade slot until the bag is found
+#define DSLOT_BAG 23           // child trade slot until the bag is found
+#define DSLOT_TRADE_CHILD 24
+#define DSLOT_TRADE_ADULT 25
+#define DSLOT_GERUDOS_CARD 26
+#define DSLOT_STONE_OF_AGONY 27
+#define DSLOT_SCOOTER 28
+
+u8* Order() {
+    return gSaveContext.ship.dankInvOrder;
+}
+
+bool HasBag() {
+    return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_BAG) != 0;
+}
+
+// Inventory slot a display slot stands for (-1: none; QUEST_BAG_SLOT_SCOOTER).
+s32 InvSlotOfDisplay(s32 d) {
+    if (d < 22) {
+        return d;
+    }
+    bool bag = HasBag();
+    switch (d) {
+        case DSLOT_FREE:
+            return bag ? -1 : SLOT_TRADE_ADULT;
+        case DSLOT_BAG:
+            return bag ? -1 : SLOT_TRADE_CHILD;
+        case DSLOT_TRADE_CHILD:
+            return bag ? SLOT_TRADE_CHILD : -1;
+        case DSLOT_TRADE_ADULT:
+            return bag ? SLOT_TRADE_ADULT : -1;
+        case DSLOT_SCOOTER:
+            return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_SCOOTER) ? QUEST_BAG_SLOT_SCOOTER : -1;
+        default:
+            return -1;
+    }
+}
+
+u8 ItemOfDisplay(s32 d) {
+    bool bag = HasBag();
+    if (d == DSLOT_BAG && bag) {
+        return ITEM_QUEST_BAG;
+    }
+    if (d == DSLOT_GERUDOS_CARD) {
+        return (bag && CHECK_QUEST_ITEM(QUEST_GERUDO_CARD)) ? ITEM_GERUDO_CARD : ITEM_NONE;
+    }
+    if (d == DSLOT_STONE_OF_AGONY) {
+        return (bag && CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY)) ? ITEM_STONE_OF_AGONY : ITEM_NONE;
+    }
+    s32 slot = InvSlotOfDisplay(d);
+    if (slot == QUEST_BAG_SLOT_SCOOTER) {
+        return ITEM_SCOOTER;
+    }
+    return (slot >= 0) ? gSaveContext.inventory.items[slot] : ITEM_NONE;
+}
+
+void ResetOrder() {
+    for (int i = 0; i < QUEST_BAG_POSITIONS; i++) {
+        Order()[i] = (u8)i;
+    }
+}
+
+// ---- Getting the bag: a chest in Link's house ---------------------------------------------------
+
+void SpawnChestInLinksHouse() {
+    PlayState* play = gPlayState;
+    if (play == nullptr || play->sceneNum != SCENE_LINKS_HOUSE || HasBag() || IS_RANDO) {
+        return;
+    }
+    // Already spawned in this room?
+    for (Actor* a = play->actorCtx.actorLists[ACTORCAT_CHEST].head; a != nullptr; a = a->next) {
+        if (a->id == ACTOR_EN_BOX && ((a->params >> 5) & 0x7F) == GI_QUEST_BAG) {
+            return;
+        }
+    }
+    if (Object_GetIndex(&play->objectCtx, OBJECT_BOX) < 0) {
+        Object_Spawn(&play->objectCtx, OBJECT_BOX);
+    }
+    // Same spot as the N64 mod: by the wall, facing into the room. Small chest, treasure flag 1.
+    s16 params = (5 /* ENBOX_TYPE_SMALL */ << 12) | (GI_QUEST_BAG << 5) | 1;
+    Actor_Spawn(&play->actorCtx, play, ACTOR_EN_BOX, -70.0f, 0.0f, 72.0f, 0, -0x4000, 0, params, false);
+}
+
+// ---- Get-item entries and their messages ---------------------------------------------------------
+
+bool sRegistered = false;
+
+void RegisterItemsAndMessages() {
+    if (sRegistered) {
+        return;
+    }
+    sRegistered = true;
+    ItemTableManager::Instance->AddItemEntry(
+        MOD_NONE, GI_QUEST_BAG,
+        GET_ITEM(ITEM_QUEST_BAG, OBJECT_GI_DEKUPOUCH, GID_BULLET_BAG, TEXT_QUEST_BAG_GET, 0x80, CHEST_ANIM_LONG,
+                 ITEM_CATEGORY_MAJOR, MOD_NONE, GI_QUEST_BAG));
+    CustomMessageManager::Instance->CreateGetItemMessage(
+        customMessageTableID, (GetItemID)TEXT_QUEST_BAG_GET, ITEM_QUEST_BAG,
+        CustomMessage("You got the %rQuest Bag%w!&It holds the special items you&collect on your side quests. "
+                      "Open&it with %bA%w on the Select Item screen.",
+                      "You got the %rQuest Bag%w!&It holds the special items you&collect on your side quests. "
+                      "Open&it with %bA%w on the Select Item screen.",
+                      "You got the %rQuest Bag%w!&It holds the special items you&collect on your side quests. "
+                      "Open&it with %bA%w on the Select Item screen."));
+}
+
+// ---- Save data ----------------------------------------------------------------------------------
+
+void InitData(bool isDebug) {
+    gSaveContext.ship.dankFlags = 0;
+    ResetOrder();
+}
+
+void SaveData(SaveContext* saveContext, int sectionID, bool fullSave) {
+    SaveManager::Instance->SaveData("flags", saveContext->ship.dankFlags);
+    SaveManager::Instance->SaveArray("order", QUEST_BAG_POSITIONS, [&](size_t i) {
+        SaveManager::Instance->SaveData("", saveContext->ship.dankInvOrder[i]);
+    });
+}
+
+void LoadData() {
+    SaveManager::Instance->LoadData("flags", gSaveContext.ship.dankFlags);
+    SaveManager::Instance->LoadArray("order", QUEST_BAG_POSITIONS, [](size_t i) {
+        SaveManager::Instance->LoadData("", gSaveContext.ship.dankInvOrder[i]);
+    });
+    QuestBag_ValidateOrder();
+}
+
+} // namespace
+
+extern "C" u8 QuestBag_HasBag(void) {
+    return HasBag() ? 1 : 0;
+}
+
+extern "C" u8 QuestBag_HasScooter(void) {
+    return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_SCOOTER) ? 1 : 0;
+}
+
+extern "C" void QuestBag_GiveItem(u8 item) {
+    if (item == ITEM_QUEST_BAG) {
+        gSaveContext.ship.dankFlags |= QUEST_BAG_FLAG_HAS_BAG;
+    } else if (item == ITEM_SCOOTER) {
+        gSaveContext.ship.dankFlags |= QUEST_BAG_FLAG_HAS_SCOOTER;
+    }
+    QuestBag_ValidateOrder();
+}
+
+extern "C" void QuestBag_ValidateOrder(void) {
+    u8* order = Order();
+    bool seen[QUEST_BAG_POSITIONS] = {};
+    for (int i = 0; i < QUEST_BAG_POSITIONS; i++) {
+        if (order[i] >= QUEST_BAG_POSITIONS || seen[order[i]]) {
+            ResetOrder();
+            break;
+        }
+        seen[order[i]] = true;
+    }
+    if (HasBag() && order[QUEST_BAG_GRID_POS] != DSLOT_BAG) {
+        // The bag always sits in the bottom-right spot: swap whatever is there with it.
+        for (int i = 0; i < QUEST_BAG_POSITIONS; i++) {
+            if (order[i] == DSLOT_BAG) {
+                order[i] = order[QUEST_BAG_GRID_POS];
+                order[QUEST_BAG_GRID_POS] = DSLOT_BAG;
+                break;
+            }
+        }
+    }
+}
+
+extern "C" u8 QuestBag_ItemAtPos(s32 pos) {
+    if (pos < 0 || pos >= QUEST_BAG_POSITIONS) {
+        return ITEM_NONE;
+    }
+    return ItemOfDisplay(Order()[pos]);
+}
+
+extern "C" s32 QuestBag_InvSlotAtPos(s32 pos) {
+    if (pos < 0 || pos >= QUEST_BAG_POSITIONS) {
+        return -1;
+    }
+    return InvSlotOfDisplay(Order()[pos]);
+}
+
+extern "C" s32 QuestBag_PosOfInvSlot(s32 slot) {
+    for (int i = 0; i < QUEST_BAG_POSITIONS; i++) {
+        if (InvSlotOfDisplay(Order()[i]) == slot) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+extern "C" u8 QuestBag_PosAgeOk(s32 pos) {
+    s32 slot = QuestBag_InvSlotAtPos(pos);
+    if (CVarGetInteger(CVAR_CHEAT("TimelessEquipment"), 0)) {
+        return 1;
+    }
+    if (slot == QUEST_BAG_SLOT_SCOOTER) {
+        return LINK_IS_CHILD ? 1 : 0;
+    }
+    if (slot < 0) {
+        return 1;
+    }
+    return (gSlotAgeReqs[slot] == 9 /* AGE_REQ_NONE */ || gSlotAgeReqs[slot] == gSaveContext.linkAge) ? 1 : 0;
+}
+
+extern "C" u8 QuestBag_PosMovable(s32 pos) {
+    u8 item = QuestBag_ItemAtPos(pos);
+    return (pos != QUEST_BAG_GRID_POS || !HasBag()) && item != ITEM_NONE && item != ITEM_QUEST_BAG;
+}
+
+extern "C" u8 QuestBag_PosAssignable(s32 pos) {
+    u8 item = QuestBag_ItemAtPos(pos);
+    s32 slot = QuestBag_InvSlotAtPos(pos);
+    return item != ITEM_NONE && item != ITEM_SOLD_OUT && item != ITEM_QUEST_BAG && slot >= 0 && QuestBag_PosAgeOk(pos);
+}
+
+extern "C" void QuestBag_SwapPositions(s32 a, s32 b) {
+    if (a < 0 || b < 0 || a >= QUEST_BAG_POSITIONS || b >= QUEST_BAG_POSITIONS) {
+        return;
+    }
+    u8 t = Order()[a];
+    Order()[a] = Order()[b];
+    Order()[b] = t;
+    QuestBag_ValidateOrder();
+}
+
+void QuestBag_RegisterHooks() {
+    SaveManager::Instance->AddInitFunction(InitData);
+    SaveManager::Instance->AddLoadFunction("dankMod", 1, LoadData);
+    SaveManager::Instance->AddSaveFunction("dankMod", 1, SaveData, true, SECTION_PARENT_NONE);
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneSpawnActors>([]() { SpawnChestInLinksHouse(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnLoadGame>([](int32_t fileNum) {
+        RegisterItemsAndMessages();
+        QuestBag_ValidateOrder();
+    });
+}

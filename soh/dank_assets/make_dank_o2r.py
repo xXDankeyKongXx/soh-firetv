@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Builds dank.o2r: the Quest Bag and Scooter icons and pause-menu names (from the dank-oot-mod
+art) as libultraship texture resources, so the game can use them by path like any other texture.
+
+    python3 soh/dank_assets/make_dank_o2r.py Android/app/src/main/assets/dank.o2r
+"""
+import struct, sys, zipfile
+from pathlib import Path
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+OTEX = 0x4F544558
+RGBA32, IA4 = 1, 7
+
+
+def header():
+    # byte order (0 = little), is-custom, 2 unused, type, version (0), id, then zero padding to 64
+    h = struct.pack('<BBxxIIQ', 0, 1, OTEX, 0, 0)
+    return h + b'\0' * (64 - len(h))
+
+
+def texture(kind, w, h, data):
+    return header() + struct.pack('<IIII', kind, w, h, len(data)) + data
+
+
+def rgba32(path):
+    im = Image.open(path).convert('RGBA')
+    return texture(RGBA32, im.width, im.height, im.tobytes())
+
+
+def ia4(path):
+    im = Image.open(path).convert('LA')
+    px = list(im.getdata())
+    out = bytearray()
+    for i in range(0, len(px), 2):
+        v = 0
+        for l, a in px[i:i + 2]:
+            v = (v << 4) | (min(7, round(l * 7 / 255)) << 1) | (1 if a > 127 else 0)
+        out.append(v)
+    return texture(IA4, im.width, im.height, bytes(out))
+
+
+FILES = {
+    'textures/dank_mod/gQuestBagIconTex': lambda: rgba32(HERE / 'quest_bag_icon_32.png'),
+    'textures/dank_mod/gScooterIconTex': lambda: rgba32(HERE / 'scooter_icon_32.png'),
+    'textures/dank_mod/gQuestBagItemNameENGTex': lambda: ia4(HERE / 'gQuestBagItemNameENGTex.ia4.png'),
+    'textures/dank_mod/gScooterItemNameENGTex': lambda: ia4(HERE / 'gScooterItemNameENGTex.ia4.png'),
+}
+
+out = Path(sys.argv[1])
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for name, make in FILES.items():
+        z.writestr(name, make())
+print('wrote', out, out.stat().st_size, 'bytes')

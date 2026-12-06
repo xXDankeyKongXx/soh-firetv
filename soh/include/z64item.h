@@ -306,6 +306,8 @@ typedef enum {
     /* 0x99 */ ITEM_STICK_UPGRADE_30,
     /* 0x9A */ ITEM_NUT_UPGRADE_30,
     /* 0x9B */ ITEM_NUT_UPGRADE_40,
+    /* 0x9C */ ITEM_QUEST_BAG, // dank-oot-mod: the Quest Bag (bottom-right of Select Item, opens a 3x3 bag)
+    /* 0x9D */ ITEM_SCOOTER,   // dank-oot-mod: Young Link's kick scooter
     /* 0xFC */ ITEM_LAST_USED = 0xFC,
     /* 0xFE */ ITEM_NONE_FE = 0xFE,
     /* 0xFF */ ITEM_NONE = 0xFF
@@ -459,6 +461,11 @@ typedef enum {
     /* 0x7D */ GI_TEXT_0,   // no model appears over Link, shows text id 0 (pocket egg)
     /* 0x84 */ GI_MAX
 } GetItemID;
+
+// dank-oot-mod: get-item entries in the vanilla table's unused ids (they fit a chest's 7-bit field)
+#define GI_QUEST_BAG 0x7E
+#define GI_SCOOTER 0x7F
+
 
 typedef enum {
     /* 0x00 */ GID_BOTTLE,

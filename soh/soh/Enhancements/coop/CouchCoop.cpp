@@ -1,4 +1,5 @@
 #include "CouchCoop.h"
+#include "soh/Enhancements/QuestBag/QuestBag.h"
 
 #include <algorithm>
 #include <map>
@@ -74,6 +75,8 @@ struct Slot {
     s8 stickDir = 0;     // direction the stick is held in the menu (0 none, 1..4)
     s16 stickRepeat = 0; // frames until the held direction moves again
     s16 menuMessage = 0; // frames left to show the "set" hint after assigning
+    bool bagOpen = false; // looking inside Player 1's Quest Bag
+    s8 bagCursor = 0;     // 0..8
 };
 
 Slot sSlots[COOP_MAX_PLAYERS]; // index 0 = Player 1 (never spawned), 1..3 = players 2-4
@@ -453,7 +456,21 @@ std::vector<u8> MenuItems() {
             list.push_back(item);
         }
     }
+    // Once Player 1 has found the Quest Bag it's always the last entry: it opens a view of what
+    // Player 1 put in the bag.
+    if (QuestBag_HasBag()) {
+        list.push_back(ITEM_QUEST_BAG);
+    }
     return list;
+}
+
+// What's in Quest Bag cell `cell` (Player 1 decides), and whether this player can put it on a button.
+u8 BagItem(int cell) {
+    return QuestBag_ItemAtPos(QUEST_BAG_FIRST_POS + cell);
+}
+
+bool BagItemAssignable(u8 item) {
+    return item != ITEM_NONE && CoopUsableItem(item) == item;
 }
 
 // Button index (buttonItems layout) for an item button pressed this frame, or -1.
@@ -470,22 +487,9 @@ int PressedItemButton(const Input& in) {
 
 void Warp(Player* p, Player* p1, int slot, PlayState* play);
 
-void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Input& in) {
-    Slot& s = sSlots[slot];
-    std::vector<u8> items = MenuItems();
-    int count = (int)items.size() + 1; // + "Warp to P1"
-    s.cursor = std::clamp<s8>(s.cursor, 0, (s8)(count - 1));
-    if (s.menuMessage > 0) {
-        s.menuMessage--;
-    }
-
-    if (CHECK_BTN_ANY(in.press.button, BTN_B | BTN_START)) {
-        s.menuOpen = false;
-        MenuSfx(NA_SE_SY_CANCEL);
-        return;
-    }
-
-    // Stick: move on the first push, then repeat while held.
+// Stick direction to act on this frame (0 none, 1 right, 2 left, 3 up, 4 down): moves on the first
+// push, then repeats while held.
+s8 MenuStickMove(Slot& s, const Input& in) {
     s8 dir = 0;
     if (in.rel.stick_x > 40) {
         dir = 1;
@@ -496,18 +500,101 @@ void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Inpu
     } else if (in.rel.stick_y < -40) {
         dir = 4;
     }
-    bool move = false;
     if (dir == 0) {
         s.stickDir = 0;
-    } else if (dir != s.stickDir) {
+        return 0;
+    }
+    if (dir != s.stickDir) {
         s.stickDir = dir;
         s.stickRepeat = 6;
-        move = true;
-    } else if (--s.stickRepeat <= 0) {
-        s.stickRepeat = 2;
-        move = true;
+        return dir;
     }
-    if (move) {
+    if (--s.stickRepeat <= 0) {
+        s.stickRepeat = 2;
+        return dir;
+    }
+    return 0;
+}
+
+void AssignItem(int slot, int button, u8 item) {
+    Slot& s = sSlots[slot];
+    if (s.items[button] == item) {
+        s.items[button] = ITEM_NONE; // same button again: take it off
+    } else {
+        for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
+            if (s.items[i] == item || CoopUsableItem(s.items[i]) == item) {
+                s.items[i] = ITEM_NONE; // an item sits on one button at a time
+            }
+        }
+        s.items[button] = item;
+    }
+    s.menuMessage = 20;
+    SaveItems(slot);
+    MenuSfx(NA_SE_SY_DECIDE);
+}
+
+// Inside the Quest Bag: the stick moves over the 3x3 cells, C/D-pad puts an item this player can
+// use on a button, A or B goes back to the item list.
+void UpdateBagView(int slot, const Input& in) {
+    Slot& s = sSlots[slot];
+    if (!QuestBag_HasBag() || CHECK_BTN_ANY(in.press.button, BTN_A | BTN_B)) {
+        s.bagOpen = false;
+        MenuSfx(NA_SE_SY_CANCEL);
+        return;
+    }
+    s8 dir = MenuStickMove(s, in);
+    int col = s.bagCursor % QUEST_BAG_COLS, row = s.bagCursor / QUEST_BAG_COLS;
+    if (dir == 1) {
+        col = (col + 1) % QUEST_BAG_COLS;
+    } else if (dir == 2) {
+        col = (col + QUEST_BAG_COLS - 1) % QUEST_BAG_COLS;
+    } else if (dir == 3) {
+        row = (row + QUEST_BAG_ROWS - 1) % QUEST_BAG_ROWS;
+    } else if (dir == 4) {
+        row = (row + 1) % QUEST_BAG_ROWS;
+    }
+    if (row * QUEST_BAG_COLS + col != s.bagCursor) {
+        s.bagCursor = (s8)(row * QUEST_BAG_COLS + col);
+        MenuSfx(NA_SE_SY_CURSOR);
+    }
+    int button = PressedItemButton(in);
+    if (button > 0) {
+        u8 item = BagItem(s.bagCursor);
+        if (BagItemAssignable(item)) {
+            AssignItem(slot, button, item);
+        } else {
+            MenuSfx(NA_SE_SY_ERROR);
+        }
+    }
+}
+
+void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Input& in) {
+    Slot& s = sSlots[slot];
+    std::vector<u8> items = MenuItems();
+    int count = (int)items.size() + 1; // + "Warp to P1"
+    s.cursor = std::clamp<s8>(s.cursor, 0, (s8)(count - 1));
+    if (s.menuMessage > 0) {
+        s.menuMessage--;
+    }
+
+    if (CHECK_BTN_ANY(in.press.button, BTN_START)) {
+        s.menuOpen = false;
+        s.bagOpen = false;
+        MenuSfx(NA_SE_SY_CANCEL);
+        return;
+    }
+    if (s.bagOpen) {
+        UpdateBagView(slot, in);
+        return;
+    }
+    if (CHECK_BTN_ANY(in.press.button, BTN_B)) {
+        s.menuOpen = false;
+        MenuSfx(NA_SE_SY_CANCEL);
+        return;
+    }
+
+    s8 dir = MenuStickMove(s, in);
+    if (dir != 0) {
         int warpIndex = count - 1;
         int c = s.cursor;
         int itemCount = (int)items.size();
@@ -544,22 +631,20 @@ void UpdateItemMenu(PlayState* play, int slot, Player* p, Player* p1, const Inpu
         return;
     }
 
+    if (items[s.cursor] == ITEM_QUEST_BAG) {
+        if (CHECK_BTN_ALL(in.press.button, BTN_A)) {
+            s.bagOpen = true;
+            s.stickDir = 0;
+            MenuSfx(NA_SE_SY_DECIDE);
+        } else if (PressedItemButton(in) > 0) {
+            MenuSfx(NA_SE_SY_ERROR); // the bag itself doesn't go on a button
+        }
+        return;
+    }
+
     int button = PressedItemButton(in);
     if (button > 0) {
-        u8 item = items[s.cursor];
-        if (s.items[button] == item) {
-            s.items[button] = ITEM_NONE; // same button again: take it off
-        } else {
-            for (int i = 1; i < COOP_ITEM_BUTTONS; i++) {
-                if (s.items[i] == item || CoopUsableItem(s.items[i]) == item) {
-                    s.items[i] = ITEM_NONE; // an item sits on one button at a time
-                }
-            }
-            s.items[button] = item;
-        }
-        s.menuMessage = 20;
-        SaveItems(slot);
-        MenuSfx(NA_SE_SY_DECIDE);
+        AssignItem(slot, button, items[s.cursor]);
     }
 }
 
@@ -1535,11 +1620,12 @@ void DrawItemIcon(Gfx** gfx, u8 item, s16 x, s16 y, s16 size, u8 alpha) {
     gDPPipeSync((*gfx)++);
     gDPSetCombineMode((*gfx)++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
     gDPSetPrimColor((*gfx)++, 0, 0, 255, 255, 255, alpha);
-    gDPLoadTextureBlock((*gfx)++, gItemIcons[item], G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+    s16 tex = (item >= ITEM_MEDALLION_FOREST && item <= ITEM_SKULL_TOKEN) ? 24 : 32; // quest icons are 24x24
+    gDPLoadTextureBlock((*gfx)++, gItemIcons[item], G_IM_FMT_RGBA, G_IM_SIZ_32b, tex, tex, 0,
                         G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
                         G_TX_NOLOD);
     gSPWideTextureRectangle((*gfx)++, x << 2, y << 2, (x + size) << 2, (y + size) << 2, G_TX_RENDERTILE, 0, 0,
-                            (32 << 10) / size, (32 << 10) / size);
+                            (tex << 10) / size, (tex << 10) / size);
 }
 
 // Small white digits (ammo); right-aligned so the last digit ends at `right`.
@@ -1701,6 +1787,14 @@ static void DrawSplitHud(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+struct MenuLabel {
+    s16 x, y;
+    Color_RGB8 color;
+    std::string text;
+};
+
+static void DrawBagView(PlayState* play, int slot, std::vector<MenuLabel>* labels);
+
 // The open item menus, each in its player's own area of the screen (outside the anonymous
 // namespace for the same OPEN_DISPS reason as DrawSplitHud).
 static void DrawItemMenus(PlayState* play) {
@@ -1716,11 +1810,7 @@ static void DrawItemMenus(PlayState* play) {
         return;
     }
 
-    struct Label {
-        s16 x, y;
-        Color_RGB8 color;
-        std::string text;
-    };
+    using Label = MenuLabel;
     std::vector<Label> labels;
 
     OPEN_DISPS(play->state.gfxCtx);
@@ -1734,6 +1824,10 @@ static void DrawItemMenus(PlayState* play) {
     for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
         Slot& s = sSlots[slot];
         if (!s.menuOpen || s.actor == nullptr) {
+            continue;
+        }
+        if (s.bagOpen) {
+            DrawBagView(play, slot, &labels);
             continue;
         }
         std::vector<u8> items = MenuItems();
@@ -1770,7 +1864,7 @@ static void DrawItemMenus(PlayState* play) {
                 FillRect(&OVERLAY_DISP, cx, cy, cx + cell - 2, cy + cell - 2 + labelH, 255, 255, 255, 70);
             }
             DrawItemIcon(&OVERLAY_DISP, items[i], cx + (cell - 2 - icon) / 2, cy + (cell - 2 - icon) / 2, icon, 255);
-            s32 ammo = AmmoFor(items[i]);
+            s32 ammo = (items[i] == ITEM_QUEST_BAG) ? -1 : AmmoFor(items[i]);
             if (ammo >= 0) {
                 DrawSmallNumber(&OVERLAY_DISP, ammo, cx + cell - 2, cy + cell - 10, 255, 255, 255, 255);
             }
@@ -1798,6 +1892,8 @@ static void DrawItemMenus(PlayState* play) {
             labels.push_back({ (s16)(x0 + pad), hintY, { 120, 255, 120 }, "Set!" });
         } else if (onWarp) {
             labels.push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "A warp  B back" });
+        } else if (!items.empty() && items[s.cursor] == ITEM_QUEST_BAG) {
+            labels.push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "A open  B back" });
         } else {
             labels.push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "C/Dpad set B back" });
         }
@@ -1816,6 +1912,76 @@ static void DrawItemMenus(PlayState* play) {
     GfxPrint_Destroy(&printer);
 
     CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// Player 2-4's view inside the Quest Bag: the same kind of box, showing the 3x3 cells as Player 1
+// arranged them. Items this player can use get their button names; the rest are Player 1's pointers.
+static void DrawBagView(PlayState* play, int slot, std::vector<MenuLabel>* labels) {
+    Slot& s = sSlots[slot];
+    s16 leftEdge = OTRGetRectDimensionFromLeftEdge(0.0f);
+    s16 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    const s16 cell = 30, icon = 22, pad = 6, titleH = 14, labelH = 8, hintH = 12;
+    const s16 width = COOP_MENU_COLUMNS * 28 + pad * 2;
+    const s16 height = titleH + QUEST_BAG_ROWS * (cell + labelH) + hintH + pad * 2;
+    s16 x0, y0;
+    if (SplitShown() && slot == 1) {
+        x0 = SCREEN_WIDTH / 2 + (rightEdge - SCREEN_WIDTH / 2 - width) / 2;
+        y0 = 76;
+    } else if (slot == 2) {
+        x0 = leftEdge + 12;
+        y0 = SCREEN_HEIGHT - height - 16;
+    } else {
+        x0 = rightEdge - width - 12;
+        y0 = (slot == 1) ? 40 : SCREEN_HEIGHT - height - 16;
+    }
+    s16 gridX = x0 + (width - QUEST_BAG_COLS * cell) / 2;
+    s16 gridY = y0 + pad + titleH;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+    FillRect(&OVERLAY_DISP, x0 - 2, y0 - 2, x0 + width + 2, y0 + height + 2, 200, 170, 90, 230);
+    FillRect(&OVERLAY_DISP, x0, y0, x0 + width, y0 + height, 20, 14, 8, 230);
+
+    static const char* kButtonNames[COOP_ITEM_BUTTONS] = { "", "CL", "CD", "CR", "DU", "DD", "DL", "DR" };
+    for (int i = 0; i < QUEST_BAG_CELLS; i++) {
+        s16 cx = gridX + (i % QUEST_BAG_COLS) * cell;
+        s16 cy = gridY + (i / QUEST_BAG_COLS) * (cell + labelH);
+        u8 item = BagItem(i);
+        FillRect(&OVERLAY_DISP, cx + 1, cy + 1, cx + cell - 3, cy + cell - 3, 60, 45, 25, 200);
+        if (s.bagCursor == i) {
+            FillRect(&OVERLAY_DISP, cx, cy, cx + cell - 2, cy + cell - 2 + labelH, 255, 255, 255, 80);
+        }
+        if (item == ITEM_NONE) {
+            continue;
+        }
+        DrawItemIcon(&OVERLAY_DISP, item, cx + (cell - 2 - icon) / 2, cy + (cell - 2 - icon) / 2, icon, 255);
+        s32 ammo = BagItemAssignable(item) ? AmmoFor(item) : -1;
+        if (ammo >= 0) {
+            DrawSmallNumber(&OVERLAY_DISP, ammo, cx + cell - 2, cy + cell - 10, 255, 255, 255, 255);
+        }
+        for (int b = 1; b < COOP_ITEM_BUTTONS; b++) {
+            if (s.items[b] != ITEM_NONE && CoopUsableItem(s.items[b]) == item) {
+                Color_RGB8 c = (b <= 3) ? Color_RGB8{ 255, 200, 0 } : Color_RGB8{ 200, 200, 255 };
+                labels->push_back({ (s16)(cx + (cell - 2 - 16) / 2), (s16)(cy + cell - 2), c, kButtonNames[b] });
+                break;
+            }
+        }
+        Gfx_SetupDL_39Overlay(play->state.gfxCtx); // DrawItemIcon/DrawSmallNumber leave their own state
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+
+    labels->push_back({ (s16)(x0 + pad), (s16)(y0 + pad), { 255, 230, 160 }, "QUEST BAG" });
+    s16 hintY = gridY + QUEST_BAG_ROWS * (cell + labelH) + 2;
+    u8 item = BagItem(s.bagCursor);
+    if (s.menuMessage > 0) {
+        labels->push_back({ (s16)(x0 + pad), hintY, { 120, 255, 120 }, "Set!" });
+    } else if (BagItemAssignable(item)) {
+        labels->push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "C/Dpad set B back" });
+    } else if (item != ITEM_NONE) {
+        labels->push_back({ (s16)(x0 + pad), hintY, { 255, 230, 160 }, "P1's pick  B back" });
+    } else {
+        labels->push_back({ (s16)(x0 + pad), hintY, { 200, 200, 200 }, "B back" });
+    }
 }
 
 // Pause menu roster: a strip along the bottom of Player 1's pause screen with every player's name

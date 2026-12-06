@@ -1,4 +1,5 @@
 #include "global.h"
+#include "soh/Enhancements/QuestBag/QuestBag.h"
 #include "soh/Enhancements/coop/CouchCoop.h"
 #include "vt.h"
 #include "textures/parameter_static/parameter_static.h"
@@ -1885,6 +1886,12 @@ u8 Item_Give(PlayState* play, u8 item) {
         return item;
     }
 
+    // dank-oot-mod: the Quest Bag and the Scooter aren't regular inventory items
+    if (item == ITEM_QUEST_BAG || item == ITEM_SCOOTER) {
+        QuestBag_GiveItem(item);
+        return ITEM_NONE;
+    }
+
     lusprintf(__FILE__, __LINE__, 2, "Item Give - item: %#x", item);
     static s16 sAmmoRefillCounts[] = { 5, 10, 20, 30, 5, 10, 30, 0, 5, 20, 1, 5, 20, 50, 200, 10 };
     s16 i;
@@ -2473,8 +2480,13 @@ u8 Item_Give(PlayState* play, u8 item) {
 
 u8 Item_CheckObtainability(u8 item) {
     s16 i;
-    s16 slot = SLOT(item);
+    s16 slot;
     s32 temp;
+
+    if (item == ITEM_QUEST_BAG || item == ITEM_SCOOTER) { // dank-oot-mod
+        return ITEM_NONE;
+    }
+    slot = SLOT(item);
 
     if (item >= ITEM_STICKS_5) {
         slot = SLOT(sExtraItemBases[item - ITEM_STICKS_5]);

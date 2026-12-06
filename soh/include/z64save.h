@@ -189,6 +189,10 @@ typedef struct ShipSaveContextData {
     u8 filenameLanguage;
     //TODO: Move non-rando specific flags to a new sohInf and move the remaining randomizerInf to ShipRandomizerSaveContextData
     u16 randomizerInf[(RAND_INF_MAX + 15) / 16];
+    // dank-oot-mod (saved in its own "dankMod" section): QUEST_BAG_FLAG_* bits and the Select Item
+    // layout, position -> display slot (see soh/Enhancements/QuestBag/QuestBag.h)
+    u8 dankFlags;
+    u8 dankInvOrder[33];
 } ShipSaveContextData;
 
 #pragma endregion

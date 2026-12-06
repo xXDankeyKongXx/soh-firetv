@@ -1,0 +1,69 @@
+#ifndef QUEST_BAG_H
+#define QUEST_BAG_H
+
+// Quest Bag and item rearranging, ported from dank-oot-mod (the N64 decomp mod).
+//
+// The Quest Bag is found in a chest in Link's house. It takes the bottom-right spot of Select Item
+// (the old child trade slot) and opens into a 3x3 bag. The trade items move into the bag, two bag
+// cells show the Gerudo's Card and Stone of Agony, and one holds the Scooter. Holding A on an item
+// for 3 seconds picks it up so it can be moved anywhere on Select Item or into the bag.
+//
+// Unlike the N64 mod, the game's inventory itself is unchanged (so saves and everything that reads
+// the inventory keep working): only where things are shown changes. Each Select Item position
+// (0-23) and bag cell (24-32) shows a "display slot":
+//   0-21  the inventory slot of the same number
+//   22    the adult trade slot, or nothing once the bag is found (its item moves into the bag)
+//   23    the child trade slot, or the Quest Bag once it's found
+//   24    (bag) the child trade item         25  (bag) the adult trade item
+//   26    (bag) Gerudo's Card, display only  27  (bag) Stone of Agony, display only
+//   28    (bag) the Scooter                  29-32  (bag) empty
+// gSaveContext.ship.dankInvOrder[position] = display slot. It's saved in the "dankMod" section.
+
+#include <z64.h>
+
+#define QUEST_BAG_POSITIONS 33
+#define QUEST_BAG_FIRST_POS 24
+#define QUEST_BAG_CELLS 9
+#define QUEST_BAG_COLS 3
+#define QUEST_BAG_ROWS 3
+#define QUEST_BAG_GRID_POS 23 // where the bag itself is shown
+
+#define QUEST_BAG_FLAG_HAS_BAG (1 << 0)
+#define QUEST_BAG_FLAG_HAS_SCOOTER (1 << 1)
+
+// The Scooter has no inventory slot; this stands for it in C-button slot bookkeeping.
+#define QUEST_BAG_SLOT_SCOOTER 0x7F
+
+#define TEXT_QUEST_BAG_GET 0x7F10
+#define TEXT_SCOOTER_GET 0x7F11
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+u8 QuestBag_HasBag(void);
+u8 QuestBag_HasScooter(void);
+// Item_Give for ITEM_QUEST_BAG / ITEM_SCOOTER.
+void QuestBag_GiveItem(u8 item);
+
+// What's shown at a Select Item position (0-23) or bag cell position (24-32).
+u8 QuestBag_ItemAtPos(s32 pos);
+// Inventory slot of what's at a position, QUEST_BAG_SLOT_SCOOTER, or -1 (bag, display-only, empty).
+s32 QuestBag_InvSlotAtPos(s32 pos);
+// Where an inventory slot (or QUEST_BAG_SLOT_SCOOTER) is shown: 0-23, 24-32 (in the bag), or -1.
+s32 QuestBag_PosOfInvSlot(s32 slot);
+// The age check for a position (CHECK_AGE_REQ_SLOT for inventory slots).
+u8 QuestBag_PosAgeOk(s32 pos);
+// Whether what's at a position can be picked up and moved / put on a C button.
+u8 QuestBag_PosMovable(s32 pos);
+u8 QuestBag_PosAssignable(s32 pos);
+void QuestBag_SwapPositions(s32 a, s32 b);
+void QuestBag_ValidateOrder(void);
+
+#ifdef __cplusplus
+}
+
+void QuestBag_RegisterHooks();
+#endif
+
+#endif // QUEST_BAG_H
