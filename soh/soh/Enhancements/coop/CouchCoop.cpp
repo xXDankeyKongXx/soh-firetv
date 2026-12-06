@@ -1012,18 +1012,28 @@ struct SkinTints {
     const char* skinId;   // matches SkinDef::id
     const char* cvarName; // gCoop.P<n>.<cvarName>.<part>
     SkinTintPart parts[3];
+    // Hair modeled as plain polygons colored with a primitive color (Mido's bangs and mullet):
+    // which primitive colors are the hair's. nullptr: none.
+    bool (*isHairColor)(u8 r, u8 g, u8 b);
 };
+
+// Mido's orange hair (not his skin, which is lighter and has more blue, or his green clothes).
+bool IsMidoHairColor(u8 r, u8 g, u8 b) {
+    return r >= 140 && b < 110 && r - g >= 45 && g < 190;
+}
 const SkinTints kSkinTints[] = {
     { "saria",
       "Saria",
       { { "Hair", { "gSariaHairTex" } },
         { "Outfit", { "gSariaGreenTex", "gSariaTorsoTex", "gSariaSleeveTex", "gSariaUnkGreenTex", "gSariaCollarTex" } },
-        { "Boots", { "gSariaBootsTex" } } } },
+        { "Boots", { "gSariaBootsTex" } } },
+      nullptr },
     { "mido",
       "Mido",
-      { { "Hair", { "gMidoHairCurl1Tex", "gMidoHairCurl2Tex" } },
+      { { "Hair", { "gMidoHairCurl1Tex", "gMidoHairCurl2Tex", "gMidoGradientTex" } },
         { "Outfit", { "gMidoClothesTex", "gMidoPantsTex" } },
-        { "Boots", { "gMidoShoeTex" } } } },
+        { "Boots", { "gMidoShoeTex" } } },
+      IsMidoHairColor },
 };
 
 struct SkinState {
@@ -2052,10 +2062,37 @@ Gfx* TintedLimbDL(int index, const SkinDef& d, Gfx* dl) {
     if (src == nullptr) {
         return dl;
     }
-    int current = -1; // tint currently on (part index) or -1
+    int current = -1;    // tint currently on (part index) or -1
+    int texPart = -1;    // part of the texture currently loaded
+    bool hairPrim = false; // the primitive color currently set is the hair's
+    auto apply = [&]() {
+        int want = (texPart >= 0 && colors[texPart] >= 0) ? texPart : -1;
+        if (want < 0 && hairPrim && colors[0] >= 0) {
+            want = 0; // plain hair polygons
+        }
+        if (want == current) {
+            return;
+        }
+        if (want >= 0) {
+            u32 c = (u32)colors[want];
+            Gfx on[] = { gsDPSetGrayscaleColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255),
+                         gsSPGrayscale(true) };
+            entry.gfx.push_back(on[0]);
+            entry.gfx.push_back(on[1]);
+        } else {
+            Gfx off[] = { gsSPGrayscale(false) };
+            entry.gfx.push_back(off[0]);
+        }
+        current = want;
+    };
     for (int i = 0; i < 20000; i++) {
         Gfx cmd = src[i];
         s8 op = (s8)(cmd.words.w0 >> 24);
+        if (op == (s8)G_SETPRIMCOLOR && t->isHairColor != nullptr) {
+            u32 c = (u32)cmd.words.w1;
+            hairPrim = t->isHairColor((c >> 24) & 0xFF, (c >> 16) & 0xFF, (c >> 8) & 0xFF);
+            apply();
+        }
         if (op == (s8)G_SETTIMG_OTR_HASH || op == (s8)G_SETTIMG_OTR_FILEPATH || op == (s8)G_SETTIMG) {
             const char* name = ""; // plain G_SETTIMG: segment textures (eyes, mouth), never tinted
             if (op == (s8)G_SETTIMG_OTR_HASH) {
@@ -2066,20 +2103,8 @@ Gfx* TintedLimbDL(int index, const SkinDef& d, Gfx* dl) {
             }
             int part = TintPartOf(*t, name);
             if (part != -2) {
-                int want = (part >= 0 && colors[part] >= 0) ? part : -1;
-                if (want != current) {
-                    if (want >= 0) {
-                        u32 c = (u32)colors[want];
-                        Gfx on[] = { gsDPSetGrayscaleColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255),
-                                     gsSPGrayscale(true) };
-                        entry.gfx.push_back(on[0]);
-                        entry.gfx.push_back(on[1]);
-                    } else {
-                        Gfx off[] = { gsSPGrayscale(false) };
-                        entry.gfx.push_back(off[0]);
-                    }
-                    current = want;
-                }
+                texPart = part;
+                apply();
             }
         }
         if (op == (s8)G_ENDDL) {
