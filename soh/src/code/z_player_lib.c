@@ -1262,6 +1262,112 @@ void func_8008F87C(PlayState* play, Player* this, SkelAnime* skelAnime, Vec3f* p
     }
 }
 
+// Scooter mod: riding pose (tuned against the child skeleton in-game)
+PlayerScooterPose gScooterPose = {
+    false, 420, 0, -220, 0.0f, 0.0f,
+    // base: legs together on the deck, push-block arms with the free hand brought up to the grip
+    {
+        { 0, 0, 0 }, // NONE
+        { 0, 0, 0 }, // ROOT
+        { 0, 0, 0 }, // WAIST
+        { 0, 0, 0 }, // LOWER
+        { 0, -1792, 0 }, // R_THIGH
+        { 0, 0, 0 }, // R_SHIN
+        { 0, 0, 0 }, // R_FOOT
+        { 0, 1792, 0 }, // L_THIGH
+        { 0, 0, 0 }, // L_SHIN
+        { 0, 0, 0 }, // L_FOOT
+        { 0, 0, 0 }, // UPPER
+        { 0, 0, 0 }, // HEAD
+        { 0, 0, 0 }, // HAT
+        { 0, 0, 0 }, // COLLAR
+        { 0, 0, -6144 }, // L_SHOULDER
+        { 0, 0, 0 }, // L_FOREARM
+        { 0, 0, 0 }, // L_HAND
+        { 0, 0, 0 }, // R_SHOULDER
+        { 0, 0, 0 }, // R_FOREARM
+        { 0, 0, 0 }, // R_HAND
+        { 0, 0, 0 }, // BACK
+        { 0, 0, 0 }, // TORSO
+    },
+    // kick: right leg swings back
+    {
+        { 0, 0, 0 }, // NONE
+        { 0, 0, 0 }, // ROOT
+        { 0, 0, 0 }, // WAIST
+        { 0, 0, 0 }, // LOWER
+        { 0, 0, -10240 }, // R_THIGH
+        { 0, 0, 4096 }, // R_SHIN
+        { 0, 0, 0 }, // R_FOOT
+        { 0, 0, 0 }, // L_THIGH
+        { 0, 0, 0 }, // L_SHIN
+        { 0, 0, 0 }, // L_FOOT
+        { 0, 0, 0 }, // UPPER
+        { 0, 0, 0 }, // HEAD
+        { 0, 0, 0 }, // HAT
+        { 0, 0, 0 }, // COLLAR
+        { 0, 0, 0 }, // L_SHOULDER
+        { 0, 0, 0 }, // L_FOREARM
+        { 0, 0, 0 }, // L_HAND
+        { 0, 0, 0 }, // R_SHOULDER
+        { 0, 0, 0 }, // R_FOREARM
+        { 0, 0, 0 }, // R_HAND
+        { 0, 0, 0 }, // BACK
+        { 0, 0, 0 }, // TORSO
+    },
+    // crouch: knees forward, shins back, feet flat
+    {
+        { 0, 0, 0 }, // NONE
+        { 0, 0, 0 }, // ROOT
+        { 0, 0, 0 }, // WAIST
+        { 0, 0, 0 }, // LOWER
+        { 0, 0, 7168 }, // R_THIGH
+        { 0, 0, -14336 }, // R_SHIN
+        { 0, 0, 7168 }, // R_FOOT
+        { 0, 0, 7168 }, // L_THIGH
+        { 0, 0, -14336 }, // L_SHIN
+        { 0, 0, 7168 }, // L_FOOT
+        { 0, 0, 0 }, // UPPER
+        { 0, 0, 0 }, // HEAD
+        { 0, 0, 0 }, // HAT
+        { 0, 0, 0 }, // COLLAR
+        { 0, 0, 0 }, // L_SHOULDER
+        { 0, 0, 0 }, // L_FOREARM
+        { 0, 0, 0 }, // L_HAND
+        { 0, 0, 0 }, // R_SHOULDER
+        { 0, 0, 0 }, // R_FOREARM
+        { 0, 0, 0 }, // R_HAND
+        { 0, 0, 0 }, // BACK
+        { 0, 0, 0 }, // TORSO
+    },
+    0.0f, -150, 2560,
+    // stand: stopped, right foot down on the ground, left knee bent to keep that foot flat on the deck
+    {
+        { 0, 0, 0 }, // NONE
+        { 0, 0, 0 }, // ROOT
+        { 0, 0, 0 }, // WAIST
+        { 0, 0, 0 }, // LOWER
+        { 0, 6144, -1024 }, // R_THIGH
+        { 0, 0, -2048 }, // R_SHIN
+        { 0, 0, 0 }, // R_FOOT
+        { 0, 3584, 7168 }, // L_THIGH
+        { 0, 0, -14336 }, // L_SHIN
+        { 0, 0, 5120 }, // L_FOOT
+        { 0, 0, 0 }, // UPPER
+        { 0, 0, 0 }, // HEAD
+        { 0, 0, 0 }, // HAT
+        { 0, 0, 0 }, // COLLAR
+        { 0, 0, 0 }, // L_SHOULDER
+        { 0, 0, 0 }, // L_FOREARM
+        { 0, 0, 0 }, // L_HAND
+        { 0, 0, 0 }, // R_SHOULDER
+        { 0, 0, 0 }, // R_FOREARM
+        { 0, 0, 0 }, // R_HAND
+        { 0, 0, 0 }, // BACK
+        { 0, 0, 0 }, // TORSO
+    },
+};
+
 s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot,
                                           void* thisx) {
     Player* this = (Player*)thisx;
@@ -1319,6 +1425,12 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
 
         pos->y -= this->unk_6C4;
 
+        if (gScooterPose.active) {
+            pos->y += gScooterPose.rootY + gScooterPose.crouch * gScooterPose.crouchRootY +
+                      gScooterPose.stand * gScooterPose.standRootY;
+            pos->z += gScooterPose.rootZ;
+        }
+
         if (this->unk_6C2 != 0) {
             Matrix_Translate(pos->x, ((Math_CosS(this->unk_6C2) - 1.0f) * 200.0f) + pos->y, pos->z, MTXMODE_APPLY);
             Matrix_RotateX(this->unk_6C2 * (M_PI / 0x8000), MTXMODE_APPLY);
@@ -1329,6 +1441,20 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
     } else {
         if (*dList != NULL) {
             D_80160000++;
+        }
+
+        if (gScooterPose.active) {
+            Vec3s* b = &gScooterPose.base[limbIndex];
+            Vec3s* k = &gScooterPose.kickAdd[limbIndex];
+            Vec3s* c = &gScooterPose.crouchAdd[limbIndex];
+            Vec3s* st = &gScooterPose.standAdd[limbIndex];
+
+            rot->x += b->x + (s16)(gScooterPose.kick * k->x) + (s16)(gScooterPose.crouch * c->x) +
+                      (s16)(gScooterPose.stand * st->x);
+            rot->y += b->y + (s16)(gScooterPose.kick * k->y) + (s16)(gScooterPose.crouch * c->y) +
+                      (s16)(gScooterPose.stand * st->y);
+            rot->z += b->z + (s16)(gScooterPose.kick * k->z) + (s16)(gScooterPose.crouch * c->z) +
+                      (s16)(gScooterPose.stand * st->z);
         }
 
         if (limbIndex == PLAYER_LIMB_HEAD) {

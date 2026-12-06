@@ -120,6 +120,22 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   `GET_PLAYER` at the right Link while its arrows/bombs/hookshot update), `z_player.c` (item buttons) and
   `z_player_lib.c` (colors).
 
+## Quest Bag and Scooter (from dank-oot-mod)
+
+- **Quest Bag**: a small chest in Link's house (not in randomizer saves). Once found it takes the child trade
+  item's spot on Select Item; **A** on it opens a 3x3 bag. The child and adult trade items move into it, and it also
+  shows Gerudo's Card and the Stone of Agony once you have them.
+- **Rearranging**: hold **A** for 3 seconds on any item to pick it up, move the cursor anywhere (empty spots too, or
+  onto the bag to open it), **A** drops it (swapping), **B** puts it back. Only the layout changes; it's kept in the
+  save file.
+- **Co-op**: once Player 1 has the bag, Players 2-4 get a Quest Bag entry at the end of their own item menu that
+  shows the bag as Player 1 arranged it, so Player 1 can put items there to point at what's needed. Anything there
+  that the player can use goes on their C or D-pad buttons as usual.
+- **Scooter**: sold once at the Kokiri Shop for 99 rupees, in place of the 10 arrows. Child Link only, C buttons
+  only. Press its C button to hop on or off. Hold **A** to pump, tap **A** to ollie, **B** brakes, the stick steers;
+  the D-pad does tricks (right/left tailwhips, up backflip, hold down for a no-footer). Land crooked and Link bails.
+  Player 1 only.
+
 ## Voice (Alexa)
 
 Fire TV doesn't let apps add their own Alexa phrases. It does send Alexa's media commands to the app on screen,

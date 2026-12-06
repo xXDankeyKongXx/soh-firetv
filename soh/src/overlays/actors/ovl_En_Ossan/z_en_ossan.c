@@ -1,3 +1,4 @@
+#include "soh/Enhancements/QuestBag/QuestBag.h"
 #include "z_en_ossan.h"
 #include "vt.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -432,6 +433,10 @@ void EnOssan_SpawnItemsOnShelves(EnOssan* this, PlayState* play, ShopItem* shopI
             this->shelfSlots[i] = NULL;
         } else {
             itemParams = sShopItemReplaceFunc[shopItems->shopItemIndex](shopItems->shopItemIndex);
+            // dank-oot-mod: the Kokiri Shop sells the Scooter where the 10 arrows were, once
+            if ((this->actor.params == OSSAN_TYPE_KOKIRI) && (shopItems->shopItemIndex == SI_ARROWS_10)) {
+                itemParams = QuestBag_HasScooter() ? SI_SOLD_OUT : SI_SCOOTER;
+            }
             if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHOPSANITY) != RO_SHOPSANITY_OFF) {
                 ShopItemIdentity shopItemIdentity = Randomizer_IdentifyShopItem(play->sceneNum, i + 1);
                 if (shopItemIdentity.randomizerCheck != RC_UNKNOWN_CHECK) {

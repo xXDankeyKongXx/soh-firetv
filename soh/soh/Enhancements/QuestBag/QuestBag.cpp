@@ -106,6 +106,8 @@ void SpawnChestInLinksHouse() {
 
 bool sRegistered = false;
 
+extern "C" void DankScooter_DrawGetItem(PlayState* play, GetItemEntry* entry);
+
 void RegisterItemsAndMessages() {
     if (sRegistered) {
         return;
@@ -123,6 +125,23 @@ void RegisterItemsAndMessages() {
                       "Open&it with %bA%w on the Select Item screen.",
                       "You got the %rQuest Bag%w!&It holds the special items you&collect on your side quests. "
                       "Open&it with %bA%w on the Select Item screen."));
+
+    // The Scooter: one of a kind, from the Kokiri Shop
+    GetItemEntry scooter =
+        GET_ITEM(ITEM_SCOOTER, OBJECT_GI_ARROW, GID_ARROWS_SMALL, TEXT_SCOOTER_GET, 0x80, CHEST_ANIM_LONG,
+                 ITEM_CATEGORY_MAJOR, MOD_NONE, GI_SCOOTER);
+    scooter.drawFunc = DankScooter_DrawGetItem;
+    ItemTableManager::Instance->AddItemEntry(MOD_NONE, GI_SCOOTER, scooter);
+    const char* got = "You got the %rScooter%w!&Set it to %yC%w and press it to hop on.&Hold %bA%w to pump, tap "
+                      "%bA%w to ollie,&%rB%w to brake, %yD-pad%w for tricks!";
+    CustomMessageManager::Instance->CreateGetItemMessage(customMessageTableID, (GetItemID)TEXT_SCOOTER_GET,
+                                                         ITEM_SCOOTER, CustomMessage(got, got, got));
+    const char* desc = "\x08%rScooter  99 Rupees%w&Zip around the forest on wheels!&Only one in stock.\x0A";
+    CustomMessageManager::Instance->CreateMessage(customMessageTableID, TEXT_SCOOTER_SHOP_DESC,
+                                                  CustomMessage(desc, desc, desc));
+    const char* buy = "\x08%rScooter%w  %r99 Rupees%w\x09\x1B%gBuy&Don't buy%w\x09";
+    CustomMessageManager::Instance->CreateMessage(customMessageTableID, TEXT_SCOOTER_SHOP_BUY,
+                                                  CustomMessage(buy, buy, buy));
 }
 
 // ---- Save data ----------------------------------------------------------------------------------

@@ -2508,7 +2508,7 @@ extern "C" int CustomMessage_RetrieveIfExists(PlayState* play) {
         messageEntry = CustomMessageManager::Instance->RetrieveMessage(customMessageTableID, TEXT_MARKET_GUARD_NIGHT,
                                                                        MF_FORMATTED);
     }
-    if (textId == TEXT_QUEST_BAG_GET || textId == TEXT_SCOOTER_GET) { // dank-oot-mod items
+    if (textId >= TEXT_DANK_FIRST && textId <= TEXT_DANK_LAST) { // dank-oot-mod items
         messageEntry = CustomMessageManager::Instance->RetrieveMessage(customMessageTableID, textId, MF_FORMATTED);
     }
     if (textId == TEXT_FISHERMAN_LEAVE && CVarGetInteger(CVAR_ENHANCEMENT("QuitFishingAtDoor"), 0)) {

@@ -263,6 +263,7 @@ void Player_StartTalking(PlayState* play, Actor* actor);
 void Player_Action_80840450(Player* this, PlayState* play);
 void Player_Action_808407CC(Player* this, PlayState* play);
 void Player_Action_Idle(Player* this, PlayState* play);
+void Player_Action_Scooter(Player* this, PlayState* play);
 void Player_Action_80840DE4(Player* this, PlayState* play);
 void Player_Action_808414F8(Player* this, PlayState* play);
 void Player_Action_8084170C(Player* this, PlayState* play);
@@ -2251,7 +2252,8 @@ void Player_InitItemActionWithAnim(PlayState* play, Player* this, s8 itemAction)
 }
 
 s8 Player_ItemToItemAction(s32 item) {
-    if (GameInteractor_Should(VB_ITEM_ACTION_BE_NONE, item >= ITEM_NONE_FE, item)) {
+    if (GameInteractor_Should(VB_ITEM_ACTION_BE_NONE, item >= ITEM_NONE_FE, item) ||
+        (item >= ARRAY_COUNT(sItemActions))) {
         return PLAYER_IA_NONE;
     } else if (item == ITEM_LAST_USED) {
         return PLAYER_IA_SWORD_CS;
@@ -3426,10 +3428,19 @@ void Player_DestroyHookshot(Player* this) {
     }
 }
 
+#include "z_player_scooter.inc.c"
+
 void Player_UseItem(PlayState* play, Player* this, s32 item) {
     s8 itemAction;
     s32 temp;
     s32 nextAnimType;
+
+    if (item == ITEM_SCOOTER) {
+        // dank-oot-mod Scooter: hop on at the start of next frame's update, outside the current action
+        sScooterRequest = true;
+        sScooterRequester = this;
+        return;
+    }
 
     itemAction = Player_ItemToItemAction(item);
 
@@ -5785,7 +5796,8 @@ void func_8083AA10(Player* this, PlayState* play) {
             }
 
             if (!(this->stateFlags3 & PLAYER_STATE3_MIDAIR) && !(this->skelAnime.moveFlags & 0x80) &&
-                (Player_Action_8084411C != this->actionFunc) && (Player_Action_80844A44 != this->actionFunc)) {
+                (Player_Action_8084411C != this->actionFunc) && (Player_Action_80844A44 != this->actionFunc) &&
+                (Player_Action_Scooter != this->actionFunc)) {
 
                 if ((sPrevFloorProperty == 7) || (this->meleeWeaponState != 0)) {
                     Math_Vec3f_Copy(&this->actor.world.pos, &this->actor.prevPos);
@@ -10846,6 +10858,12 @@ void Player_Init(Actor* thisx, PlayState* play2) {
 
     play->shootingGalleryStatus = play->bombchuBowlingStatus = 0;
 
+    if (this == GET_PLAYER(play)) {
+        sScooterRequest = false;
+        sScooterPutAwayTimer = 0;
+        gScooterPose.active = false;
+    }
+
     play->playerInit = Player_InitCommon;
     play->playerUpdate = Player_UpdateCommon;
     play->isPlayerDroppingFish = Player_IsDroppingFish;
@@ -11039,7 +11057,9 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
         s32 doAction = DO_ACTION_NONE;
 
         if (!Player_InBlockingCsMode(play, this)) {
-            if (this->stateFlags1 & PLAYER_STATE1_FIRST_PERSON) {
+            if (Player_Action_Scooter == this->actionFunc) {
+                doAction = DO_ACTION_JUMP; // dank-oot-mod Scooter: A ollies
+            } else if (this->stateFlags1 & PLAYER_STATE1_FIRST_PERSON) {
                 doAction = DO_ACTION_RETURN;
             } else if ((this->heldItemAction == PLAYER_IA_FISHING_POLE) && (this->unk_860 != 0)) {
                 if (this->unk_860 == 2) {
@@ -12279,6 +12299,11 @@ void Player_UpdateCommon(Player* this, PlayState* play, Input* input) {
         sUseHeldItem = sHeldItemButtonIsHeldDown = 0;
         sSavedCurrentMask = this->currentMask;
 
+        if (sScooterRequest && (sScooterRequester == this)) {
+            sScooterRequest = false;
+            Player_TryStartScooter(play, this);
+        }
+
         if (GameInteractor_Should(VB_EXECUTE_PLAYER_ACTION_FUNC, !(this->stateFlags3 & PLAYER_STATE3_PAUSE_ACTION_FUNC),
                                   this, input)) {
             this->actionFunc(this, play);
@@ -12724,6 +12749,7 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
         gSPClearGeometryMode(POLY_OPA_DISP++, G_CULL_BOTH);
         gSPClearGeometryMode(POLY_XLU_DISP++, G_CULL_BOTH);
 
+        gScooterPose.active = (Player_Action_Scooter == this->actionFunc);
         if (coopSkin) {
             // Link's own draw without his body pieces (hands, weapons and items stay), then the
             // character's pieces on his joints.
@@ -12732,6 +12758,13 @@ void Player_Draw(Actor* thisx, PlayState* play2) {
             CouchCoop_EndSkin(play, this);
         } else {
             Player_DrawGameplay(play, this, lod, gCullBackDList, overrideLimbDraw);
+        }
+        gScooterPose.active = false;
+
+        if (this == GET_PLAYER(play)) {
+            Matrix_Push();
+            Player_DrawScooter(play, this);
+            Matrix_Pop();
         }
 
         if (this->invincibilityTimer > 0) {

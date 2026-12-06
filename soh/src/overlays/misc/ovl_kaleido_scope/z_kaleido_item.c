@@ -563,6 +563,11 @@ static void QB_DrawAmmoAt(PlayState* play, PauseContext* pauseCtx, s16 item, s16
     CLOSE_DISPS(gfxCtx);
 }
 
+// The Scooter goes on C buttons only: while riding, the D-pad does tricks and its own C button puts it away.
+static s32 QB_ScooterOnDpad(u8 item, Input* input) {
+    return (item == ITEM_SCOOTER) && !CHECK_BTN_ANY(input->press.button, BTN_CLEFT | BTN_CDOWN | BTN_CRIGHT);
+}
+
 static void QB_PlaySfx(u16 sfx) {
     Audio_PlaySoundGeneral(sfx, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale, &gSfxDefaultFreqAndVolScale,
                            &gSfxDefaultReverb);
@@ -780,7 +785,7 @@ static void QB_UpdateBag(PlayState* play) {
         equipButtons |= BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
     }
     if (pauseCtx->debugState == 0 && CHECK_BTN_ANY(input->press.button, equipButtons)) {
-        if (QuestBag_PosAssignable(pos)) {
+        if (QuestBag_PosAssignable(pos) && !QB_ScooterOnDpad(item, input)) {
             s16 x, y;
             QB_IconOrigin(pauseCtx, pos, &x, &y);
             QB_ResetHold();
@@ -1246,7 +1251,7 @@ void KaleidoScope_DrawItemSelect(PlayState* play) {
                     }
                     if (CHECK_BTN_ANY(input->press.button, buttonsToCheck)) {
                         QB_ResetHold();
-                        if (QuestBag_PosAssignable(cursorSlot)) {
+                        if (QuestBag_PosAssignable(cursorSlot) && !QB_ScooterOnDpad(cursorItem, input)) {
                             KaleidoScope_SetupItemEquip(play, cursorItem, QuestBag_InvSlotAtPos(cursorSlot),
                                                         pauseCtx->itemVtx[index].v.ob[0] * 10,
                                                         pauseCtx->itemVtx[index].v.ob[1] * 10);

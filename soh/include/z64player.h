@@ -948,4 +948,29 @@ typedef struct Player {
     // #endregion
 } Player; // size = 0xA94
 
+// Scooter mod: a pose layered over Link's animation while he rides the scooter (binangs added to limb rotations)
+typedef struct PlayerScooterPose {
+    /* 0x000 */ s16 active;
+    /* 0x002 */ s16 rootY;       // model units added to the root height (stand on the deck)
+    /* 0x004 */ s16 rootZ;
+    /* 0x006 */ s16 crouchRootY; // extra root drop at full crouch
+    /* 0x008 */ f32 kick;        // 0..1 kicking leg extension
+    /* 0x00C */ f32 crouch;      // 0..1 knees bent (ollie charge / landing)
+    /* 0x010 */ Vec3s base[PLAYER_LIMB_MAX];
+    /* 0x094 */ Vec3s kickAdd[PLAYER_LIMB_MAX];
+    /* 0x118 */ Vec3s crouchAdd[PLAYER_LIMB_MAX];
+    /* 0x19C */ f32 stand;       // 0..1 stopped with one foot down
+    /* 0x1A0 */ s16 standRootY;  // root height change when stopped
+    /* 0x1A2 */ s16 standLean;   // binang the rider and scooter tip toward the foot
+    /* 0x1A4 */ Vec3s standAdd[PLAYER_LIMB_MAX];
+} PlayerScooterPose;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern PlayerScooterPose gScooterPose;
+#ifdef __cplusplus
+}
+#endif
+
 #endif

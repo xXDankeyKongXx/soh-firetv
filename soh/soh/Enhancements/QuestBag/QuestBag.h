@@ -36,6 +36,11 @@
 
 #define TEXT_QUEST_BAG_GET 0x7F10
 #define TEXT_SCOOTER_GET 0x7F11
+#define TEXT_SCOOTER_SHOP_DESC 0x7F12 // Kokiri Shop: cursor on the Scooter
+#define TEXT_SCOOTER_SHOP_BUY 0x7F13  // Kokiri Shop: Buy / Don't buy
+#define TEXT_DANK_FIRST TEXT_QUEST_BAG_GET
+#define TEXT_DANK_LAST TEXT_SCOOTER_SHOP_BUY
+#define SCOOTER_SHOP_PRICE 99
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,6 +48,9 @@ extern "C" {
 
 u8 QuestBag_HasBag(void);
 u8 QuestBag_HasScooter(void);
+// src/code/dank_scooter.c
+struct PlayState;
+void DankScooter_DrawModel(struct PlayState* play, float scale);
 // Item_Give for ITEM_QUEST_BAG / ITEM_SCOOTER.
 void QuestBag_GiveItem(u8 item);
 
