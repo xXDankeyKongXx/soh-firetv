@@ -299,6 +299,7 @@ public class LauncherActivity extends Activity {
 
     /** Builds the Co-op pane; focusTag (if set) is the row to focus after a rebuild. */
     private List<ModInstaller.ModelMod> coopModels = new ArrayList<>();
+    private List<CharacterImporter.Character> coopCharacters = new ArrayList<>();
 
     private void buildCoopPane(String focusTag) {
         LinearLayout col = column();
@@ -344,9 +345,23 @@ public class LauncherActivity extends Activity {
             updateCoopControllers(players);
 
             coopModels = hasStorage() ? ModInstaller.findModelMods() : new ArrayList<>();
+            coopCharacters = hasStorage() ? CharacterImporter.listImported() : new ArrayList<>();
             for (int p = 0; p < players; p++) {
                 col.addView(coopPlayerSection(p));
             }
+            TextView importButton = button("Import character from Download…", 16);
+            importButton.setTag("importCharacter");
+            importButton.setOnClickListener(v -> chooseCharacterZip());
+            col.addView(importButton, cardParams());
+            if (!coopCharacters.isEmpty()) {
+                TextView removeButton = button("Remove an imported character…", 16);
+                removeButton.setOnClickListener(v -> chooseCharacterToRemove());
+                col.addView(removeButton, cardParams());
+            }
+            col.addView(text("Import character: put a model .zip (an .obj with its textures, e.g. from a model "
+                    + "site) in the TV's Download folder, then pick it here. It's turned into a character for "
+                    + "Young or Adult Link and stays on this TV only. In the game it appears once that Link has "
+                    + "stood still for a moment.", 14, MUTED, false));
             col.addView(text("Young Link can play as Saria, Mido or Malon: they move with all of Young Link's "
                     + "animations and use and show his sword, shield and items. Installed Link model mods are listed "
                     + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",
@@ -449,6 +464,10 @@ public class LauncherActivity extends Activity {
             ids.add(builtinIds[i]);
             names.add(builtinNames[i]);
         }
+        for (CharacterImporter.Character c : coopCharacters) {
+            ids.add("custom:" + c.id);
+            names.add(c.name);
+        }
         for (ModInstaller.ModelMod m : coopModels) {
             if (adult ? !m.adult : !m.child) continue;
             ids.add(m.file);
@@ -464,6 +483,69 @@ public class LauncherActivity extends Activity {
         });
         row.setTag(cvar + p);
         return row;
+    }
+
+    private void chooseCharacterZip() {
+        if (!ensureStorage()) return;
+        List<File> zips = CharacterImporter.findModelZips();
+        if (zips.isEmpty()) {
+            show(new AlertDialog.Builder(this)
+                    .setTitle("No models found")
+                    .setMessage("Put a model .zip with an .obj file in it in the TV's Download folder, then try "
+                            + "again.")
+                    .setPositiveButton("OK", null));
+            return;
+        }
+        String[] names = new String[zips.size()];
+        for (int i = 0; i < names.length; i++) names[i] = zips.get(i).getName();
+        show(new AlertDialog.Builder(this)
+                .setTitle("Import which model?")
+                .setItems(names, (d, which) -> nameCharacter(zips.get(which))));
+    }
+
+    private void nameCharacter(File zip) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(24) });
+        input.setText(CharacterImporter.suggestName(zip));
+        input.setSelection(input.getText().length());
+        show(new AlertDialog.Builder(this)
+                .setTitle("Character name")
+                .setMessage("Shown in the Young Link and Adult Link choices.")
+                .setView(input)
+                .setPositiveButton("Import", (x, w) -> {
+                    String name = input.getText().toString().trim();
+                    importCharacter(zip, name.isEmpty() ? CharacterImporter.suggestName(zip) : name);
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    private void importCharacter(File zip, String name) {
+        toast("Importing " + name + "…");
+        io.execute(() -> {
+            try {
+                CharacterImporter.importZip(zip, name);
+                ui(() -> {
+                    toast(name + " is ready: pick it as a player's Young Link or Adult Link.");
+                    if ("coop".equals(currentPane)) rebuildCoop("importCharacter");
+                });
+            } catch (Exception e) {
+                ui(() -> error("Couldn't import " + zip.getName(), e));
+            }
+        });
+    }
+
+    private void chooseCharacterToRemove() {
+        if (coopCharacters.isEmpty()) return;
+        String[] names = new String[coopCharacters.size()];
+        for (int i = 0; i < names.length; i++) names[i] = coopCharacters.get(i).name;
+        show(new AlertDialog.Builder(this)
+                .setTitle("Remove which character?")
+                .setItems(names, (d, which) -> {
+                    CharacterImporter.delete(coopCharacters.get(which).id);
+                    rebuildCoop("importCharacter");
+                }));
     }
 
     private void editCoopName(int p, TextView value) {

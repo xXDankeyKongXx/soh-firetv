@@ -1041,11 +1041,268 @@ bool sSkinCapturing = false;
 MtxF sLinkLimbMtx[PLAYER_LIMB_MAX];
 bool sLinkLimbSeen[PLAYER_LIMB_MAX];
 
-int SkinFor(PlayState* play, int index) {
-    if (LINK_IS_ADULT) {
-        return -1; // adult skins: model mods, coming later
+// ---- Imported characters ----------------------------------------------------------------------
+// Characters imported in the launcher (SOH/coop_characters/<id>.cpsk, picked as "custom:<id>" for
+// Young or Adult Link). The file has the model cut into pieces, each following one of Link's
+// joints, with 64x64 texture tiles. To place a piece on its joint the game needs where that joint
+// sits in Link's standing pose ("binding"): it watches a Link with a character standing still for
+// a moment, records his joints, and from then on draws the character's pieces on them (Link shows
+// as himself until then, about half a second after spawning).
+
+struct CustomGroup {
+    u8 limb, tile;
+    std::vector<f32> verts; // 8 per corner: x y z (height 1), s t (0..1), nx ny nz
+    std::vector<u16> tris;
+};
+struct CustomBuilt {
+    bool ready = false;
+    std::vector<std::vector<Vtx>> vtx;           // per group
+    std::vector<Gfx> dl[PLAYER_LIMB_MAX];        // per Link limb, empty when nothing follows it
+};
+struct CustomSkin {
+    bool loaded = false, failed = false;
+    std::string name;
+    std::vector<std::vector<u16>> tiles; // RGBA5551, big endian like N64 textures
+    std::vector<CustomGroup> groups;
+    CustomBuilt built[2];                // by age (0 adult, 1 child)
+};
+std::map<std::string, CustomSkin> sCustomSkins;
+
+// Link's joints relative to his actor in his standing pose, by age.
+MtxF sBindRel[2][PLAYER_LIMB_MAX];
+bool sBindReady[2] = { false, false };
+bool sBindSeen[2][PLAYER_LIMB_MAX];
+s16 sStillFrames[COOP_MAX_PLAYERS];
+MtxF sSkinActorMtx;
+
+#define SKIN_CUSTOM_BASE 1000
+std::vector<std::string> sCustomIds; // SkinFor code - SKIN_CUSTOM_BASE -> id
+
+CustomSkin* LoadCustomSkin(const std::string& id) {
+    CustomSkin& s = sCustomSkins[id];
+    if (s.loaded || s.failed) {
+        return s.loaded ? &s : nullptr;
     }
-    std::string id = CVarGetString(Key(index, "ChildModel").c_str(), "");
+    s.failed = true;
+    std::string path = Ship::Context::GetPathRelativeToAppDirectory("coop_characters/" + id + ".cpsk");
+    FILE* f = fopen(path.c_str(), "rb");
+    if (f == nullptr) {
+        return nullptr;
+    }
+    std::vector<u8> data;
+    u8 buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        data.insert(data.end(), buf, buf + n);
+    }
+    fclose(f);
+
+    size_t o = 0;
+    auto need = [&](size_t bytes) { return o + bytes <= data.size(); };
+    auto u16le = [&]() { u16 v = data[o] | (data[o + 1] << 8); o += 2; return v; };
+    auto f32le = [&]() { f32 v; memcpy(&v, &data[o], 4); o += 4; return v; }; // ARM and x86 are little endian
+    if (!need(10) || memcmp(data.data(), "CPSK", 4) != 0) {
+        return nullptr;
+    }
+    o = 8;
+    u16 nameLen = u16le();
+    if (!need(nameLen)) {
+        return nullptr;
+    }
+    s.name.assign((const char*)&data[o], nameLen);
+    o += nameLen;
+    if (!need(2)) {
+        return nullptr;
+    }
+    u16 tileCount = u16le();
+    for (u16 t = 0; t < tileCount; t++) {
+        if (!need(64 * 64 * 2)) {
+            return nullptr;
+        }
+        std::vector<u16> tile(64 * 64);
+        memcpy(tile.data(), &data[o], tile.size() * 2); // stays big endian, as the renderer expects
+        o += tile.size() * 2;
+        s.tiles.push_back(std::move(tile));
+    }
+    if (!need(2)) {
+        return nullptr;
+    }
+    u16 groupCount = u16le();
+    for (u16 g = 0; g < groupCount; g++) {
+        if (!need(6)) {
+            return nullptr;
+        }
+        CustomGroup grp;
+        grp.limb = data[o];
+        grp.tile = data[o + 1];
+        o += 2;
+        u16 vc = u16le(), tc = u16le();
+        if (!need(vc * 32 + tc * 6) || grp.limb >= PLAYER_LIMB_MAX || grp.tile >= s.tiles.size()) {
+            return nullptr;
+        }
+        grp.verts.resize(vc * 8);
+        for (size_t i = 0; i < grp.verts.size(); i++) {
+            grp.verts[i] = f32le();
+        }
+        grp.tris.resize(tc * 3);
+        for (size_t i = 0; i < grp.tris.size(); i++) {
+            grp.tris[i] = u16le();
+            if (grp.tris[i] >= vc) {
+                return nullptr;
+            }
+        }
+        s.groups.push_back(std::move(grp));
+    }
+    s.loaded = true;
+    s.failed = false;
+    return &s;
+}
+
+// Records Link's joints relative to his actor (in his standing pose) for this age.
+void CaptureBind(int age) {
+    MtxF invActor;
+    if (SkinMatrix_Invert(&sSkinActorMtx, &invActor) != 0) {
+        return;
+    }
+    if (!sLinkLimbSeen[PLAYER_LIMB_HEAD] || !sLinkLimbSeen[PLAYER_LIMB_WAIST]) {
+        return;
+    }
+    Matrix_Push();
+    for (int limb = 1; limb < PLAYER_LIMB_MAX; limb++) {
+        sBindSeen[age][limb] = sLinkLimbSeen[limb];
+        if (!sLinkLimbSeen[limb]) {
+            continue;
+        }
+        Matrix_Put(&invActor);
+        Matrix_Mult(&sLinkLimbMtx[limb], MTXMODE_APPLY);
+        Matrix_Get(&sBindRel[age][limb]);
+    }
+    Matrix_Pop();
+    sBindReady[age] = true;
+    for (auto& [id, skin] : sCustomSkins) {
+        skin.built[age].ready = false; // rebuild every character for the new binding
+    }
+}
+
+// Puts the character's corners into each joint's own space and makes the display lists.
+bool BuildCustom(CustomSkin& s, int age) {
+    CustomBuilt& b = s.built[age];
+    if (b.ready) {
+        return true;
+    }
+    if (!sBindReady[age]) {
+        return false;
+    }
+    // Size: the character's neck (0.62 of its height) at Link's neck joint.
+    f32 headY = sBindRel[age][PLAYER_LIMB_HEAD].yw;
+    f32 height = std::clamp(headY / 0.62f, 1500.0f, 9000.0f);
+
+    MtxF inv[PLAYER_LIMB_MAX];
+    bool invOk[PLAYER_LIMB_MAX] = {};
+    for (int limb = 1; limb < PLAYER_LIMB_MAX; limb++) {
+        invOk[limb] = sBindSeen[age][limb] && SkinMatrix_Invert(&sBindRel[age][limb], &inv[limb]) == 0;
+    }
+
+    b.vtx.assign(s.groups.size(), {});
+    for (auto& dl : b.dl) {
+        dl.clear();
+    }
+    Matrix_Push();
+    for (size_t gi = 0; gi < s.groups.size(); gi++) {
+        const CustomGroup& g = s.groups[gi];
+        if (!invOk[g.limb]) {
+            continue;
+        }
+        Matrix_Put(&inv[g.limb]);
+        std::vector<Vtx>& out = b.vtx[gi];
+        size_t corners = g.verts.size() / 8;
+        out.resize(corners);
+        Vec3f zero = { 0, 0, 0 }, origin;
+        Matrix_MultVec3f(&zero, &origin);
+        for (size_t i = 0; i < corners; i++) {
+            const f32* v = &g.verts[i * 8];
+            Vec3f p = { v[0] * height, v[1] * height, v[2] * height }, lp;
+            Matrix_MultVec3f(&p, &lp);
+            Vec3f n = { v[5] * 100.0f, v[6] * 100.0f, v[7] * 100.0f }, ln;
+            Matrix_MultVec3f(&n, &ln);
+            ln.x -= origin.x;
+            ln.y -= origin.y;
+            ln.z -= origin.z;
+            f32 len = sqrtf(ln.x * ln.x + ln.y * ln.y + ln.z * ln.z);
+            if (len < 1e-6f) {
+                len = 1.0f;
+            }
+            Vtx& o = out[i];
+            memset(&o, 0, sizeof(o));
+            o.n.ob[0] = (s16)std::clamp(lp.x, -32000.0f, 32000.0f);
+            o.n.ob[1] = (s16)std::clamp(lp.y, -32000.0f, 32000.0f);
+            o.n.ob[2] = (s16)std::clamp(lp.z, -32000.0f, 32000.0f);
+            o.n.tc[0] = (s16)std::clamp(v[3] * 64.0f * 32.0f, -32000.0f, 32000.0f);
+            o.n.tc[1] = (s16)std::clamp(v[4] * 64.0f * 32.0f, -32000.0f, 32000.0f);
+            o.n.n[0] = (s8)(ln.x / len * 120.0f);
+            o.n.n[1] = (s8)(ln.y / len * 120.0f);
+            o.n.n[2] = (s8)(ln.z / len * 120.0f);
+            o.n.a = 255;
+        }
+    }
+    Matrix_Pop();
+
+    // Display lists per joint: load each texture tile, then its triangles 10 at a time.
+    for (int limb = 1; limb < PLAYER_LIMB_MAX; limb++) {
+        size_t count = 0;
+        for (const CustomGroup& g : s.groups) {
+            if (g.limb == limb) {
+                count += 16 + (g.tris.size() / 3) * 2;
+            }
+        }
+        if (count == 0) {
+            continue;
+        }
+        std::vector<Gfx>& dl = b.dl[limb];
+        dl.resize(count + 4);
+        Gfx* gfx = dl.data();
+        for (size_t gi = 0; gi < s.groups.size(); gi++) {
+            const CustomGroup& g = s.groups[gi];
+            if (g.limb != limb || b.vtx[gi].empty()) {
+                continue;
+            }
+            gDPLoadTextureBlock(gfx++, s.tiles[g.tile].data(), G_IM_FMT_RGBA, G_IM_SIZ_16b, 64, 64, 0,
+                                G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, 6, 6, G_TX_NOLOD,
+                                G_TX_NOLOD);
+            size_t triCount = g.tris.size() / 3;
+            for (size_t t = 0; t < triCount; t += 10) {
+                size_t n = std::min<size_t>(10, triCount - t); // each triangle has its own 3 corners
+                gSPVertex(gfx++, (uintptr_t)&b.vtx[gi][g.tris[t * 3]], n * 3, 0);
+                for (size_t k = 0; k < n; k++) {
+                    u16 base = g.tris[t * 3];
+                    gSP1Triangle(gfx++, g.tris[(t + k) * 3] - base, g.tris[(t + k) * 3 + 1] - base,
+                                 g.tris[(t + k) * 3 + 2] - base, 0);
+                }
+            }
+        }
+        gSPEndDisplayList(gfx++);
+    }
+    b.ready = true;
+    return true;
+}
+
+int SkinFor(PlayState* play, int index) {
+    std::string id = CVarGetString(Key(index, LINK_IS_ADULT ? "AdultModel" : "ChildModel").c_str(), "");
+    if (id.rfind("custom:", 0) == 0) {
+        std::string custom = id.substr(7);
+        if (LoadCustomSkin(custom) == nullptr) {
+            return -1;
+        }
+        auto it = std::find(sCustomIds.begin(), sCustomIds.end(), custom);
+        if (it == sCustomIds.end()) {
+            sCustomIds.push_back(custom);
+            it = sCustomIds.end() - 1;
+        }
+        return SKIN_CUSTOM_BASE + (int)(it - sCustomIds.begin());
+    }
+    if (LINK_IS_ADULT) {
+        return -1; // Saria, Mido and Malon are Young Link only
+    }
     for (int i = 0; i < (int)ARRAY_COUNT(kSkins); i++) {
         if (id == kSkins[i].id) {
             return i;
@@ -1876,6 +2133,32 @@ static void DrawSkinLimb(PlayState* play, int player, const SkinDef& d, void** l
     }
 }
 
+// Draws an imported character's pieces on Link's current joints.
+static void DrawCustomSkin(PlayState* play, CustomBuilt& b) {
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetTextureLUT(POLY_OPA_DISP++, G_TT_NONE);
+    gSPTexture(POLY_OPA_DISP++, 0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIDECALA, G_CC_PASS2);
+    gSPClearGeometryMode(POLY_OPA_DISP++, G_CULL_BOTH); // ripped models aren't always wound consistently
+    gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 255);
+    Matrix_Push();
+    for (int limb = 1; limb < PLAYER_LIMB_MAX; limb++) {
+        if (b.dl[limb].empty() || !sLinkLimbSeen[limb]) {
+            continue;
+        }
+        Mtx* m = (Mtx*)Graph_Alloc(play->state.gfxCtx, sizeof(Mtx));
+        Matrix_Put(&sLinkLimbMtx[limb]);
+        MATRIX_TOMTX(m);
+        gSPMatrix(POLY_OPA_DISP++, m, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        gSPDisplayList(POLY_OPA_DISP++, b.dl[limb].data());
+    }
+    Matrix_Pop();
+    gSPSetGeometryMode(POLY_OPA_DISP++, G_CULL_BACK);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 // Draws the character's pieces on Link's joints captured during his draw just before.
 static void DrawSkin(PlayState* play, Player* p, int def) {
     int index = LinkIndex(play, p);
@@ -2360,8 +2643,18 @@ extern "C" u8 CouchCoop_HasSkin(PlayState* play, Player* player) {
     return ActiveSkin(play, player) >= 0 ? 1 : 0;
 }
 
+bool sHideLinkBody = false; // while capturing: hide Link's body pieces (not for an unbound character)
+
 extern "C" void CouchCoop_BeginSkin(PlayState* play, Player* player) {
     std::fill(std::begin(sLinkLimbSeen), std::end(sLinkLimbSeen), false);
+    Matrix_Get(&sSkinActorMtx);
+    int def = ActiveSkin(play, player);
+    sHideLinkBody = true;
+    if (def >= SKIN_CUSTOM_BASE) {
+        int age = gSaveContext.linkAge != 0 ? 1 : 0;
+        CustomSkin* skin = LoadCustomSkin(sCustomIds[def - SKIN_CUSTOM_BASE]);
+        sHideLinkBody = skin != nullptr && sBindReady[age] && BuildCustom(*skin, age);
+    }
     sSkinCapturing = true;
 }
 
@@ -2371,6 +2664,9 @@ extern "C" void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList) {
     }
     Matrix_Get(&sLinkLimbMtx[limbIndex]);
     sLinkLimbSeen[limbIndex] = true;
+    if (!sHideLinkBody) {
+        return;
+    }
     // Keep Link's hands (they hold the sword, shield and items) and the sheath/shield on his back.
     if (limbIndex != PLAYER_LIMB_L_HAND && limbIndex != PLAYER_LIMB_R_HAND && limbIndex != PLAYER_LIMB_SHEATH) {
         *dList = nullptr;
@@ -2380,7 +2676,28 @@ extern "C" void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList) {
 extern "C" void CouchCoop_EndSkin(PlayState* play, Player* player) {
     sSkinCapturing = false;
     int def = ActiveSkin(play, player);
-    if (def >= 0) {
+    if (def >= SKIN_CUSTOM_BASE) {
+        int age = gSaveContext.linkAge != 0 ? 1 : 0;
+        int index = LinkIndex(play, player);
+        // Binding: Link standing still for half a second, sword away.
+        static u32 sStillFrame[COOP_MAX_PLAYERS];
+        if (index >= 0 && sStillFrame[index] != play->gameplayFrames) {
+            sStillFrame[index] = play->gameplayFrames;
+            bool still = player->linearVelocity == 0.0f && (player->actor.bgCheckFlags & 1) &&
+                         player->heldItemAction == PLAYER_IA_NONE && player->heldActor == nullptr &&
+                         !(player->stateFlags1 & (kCarryBusyFlags | PLAYER_STATE1_SHIELDING |
+                                                  PLAYER_STATE1_HOSTILE_LOCK_ON | PLAYER_STATE1_PARALLEL)) &&
+                         !sDown[index].down && sCarry[index].mode == CARRY_NONE;
+            sStillFrames[index] = still ? sStillFrames[index] + 1 : 0;
+            if (!sBindReady[age] && sStillFrames[index] >= 10) {
+                CaptureBind(age);
+            }
+        }
+        CustomSkin* skin = LoadCustomSkin(sCustomIds[def - SKIN_CUSTOM_BASE]);
+        if (skin != nullptr && sHideLinkBody && skin->built[age].ready) {
+            DrawCustomSkin(play, skin->built[age]);
+        }
+    } else if (def >= 0) {
         DrawSkin(play, player, def);
     }
 }

@@ -88,6 +88,15 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   turns them the chosen color. Malon has none.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
+- **Imported characters:** **Co-op → Import character from Download…** turns a model .zip in the TV's Download
+  folder (an .obj with its .mtl and textures, as model sites provide) into a character for Young or Adult Link
+  (`SOH/coop_characters/<id>.cpsk`, picked as `custom:<id>`). It stays on the TV; nothing is added to the app or
+  this repository (ripped models belong to their game's owner). The importer (`CharacterImporter.java`) cuts the
+  model into parts that follow Link's joints (separate pieces whole, a single mesh per triangle, by height and side;
+  a wide skirt follows the waist), turns it to face forward when the arms sit behind the body, and splits textures
+  into 64×64 tiles. In the game, the first time a Link with a character stands still for half a second, his joints
+  are recorded; the character is then sized so its neck sits at Link's and drawn on his joints, with Link's hands,
+  sword, shield and items kept.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
   (in their tunic color) and hearts. While it's open, players 2–4 can still press Start and set their own items.
 - Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
