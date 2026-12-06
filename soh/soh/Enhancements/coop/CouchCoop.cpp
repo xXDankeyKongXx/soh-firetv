@@ -1,6 +1,7 @@
 #include "CouchCoop.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 #include <libultraship/bridge.h>
@@ -1000,6 +1001,31 @@ const SkinDef kSkins[] = {
       0x09 },
 };
 
+// Per-character color options (gCoop.P<n>.<Character>.<Part> = 0xRRGGBB, or -1/unset for the
+// character's own colors). A part is the textures it's made of; while those are drawn, the game's
+// grayscale tint (the same one Link's hair color uses) turns them into the chosen color.
+struct SkinTintPart {
+    const char* part;          // CVar suffix: Hair, Outfit, Boots
+    const char* textures[6];   // texture names (matched inside the texture's path)
+};
+struct SkinTints {
+    const char* skinId;   // matches SkinDef::id
+    const char* cvarName; // gCoop.P<n>.<cvarName>.<part>
+    SkinTintPart parts[3];
+};
+const SkinTints kSkinTints[] = {
+    { "saria",
+      "Saria",
+      { { "Hair", { "gSariaHairTex" } },
+        { "Outfit", { "gSariaGreenTex", "gSariaTorsoTex", "gSariaSleeveTex", "gSariaUnkGreenTex", "gSariaCollarTex" } },
+        { "Boots", { "gSariaBootsTex" } } } },
+    { "mido",
+      "Mido",
+      { { "Hair", { "gMidoHairCurl1Tex", "gMidoHairCurl2Tex" } },
+        { "Outfit", { "gMidoClothesTex", "gMidoPantsTex" } },
+        { "Boots", { "gMidoShoeTex" } } } },
+};
+
 struct SkinState {
     int def = -1;
     bool ready = false;
@@ -1701,9 +1727,123 @@ static void DrawRevivePrompts(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// A limb's display list with grayscale tint switched on around the tinted parts' textures, for one
+// player's colors. Rebuilt when their colors change.
+struct TintedDL {
+    s32 colors[3] = { -2, -2, -2 };
+    std::vector<Gfx> gfx;
+};
+std::map<std::pair<int, const void*>, TintedDL> sTintedDLs;
+
+const SkinTints* TintsFor(const SkinDef& d) {
+    for (const SkinTints& t : kSkinTints) {
+        if (strcmp(t.skinId, d.id) == 0) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+// Which part a texture belongs to (-1: none, -2: a palette, which doesn't change the tint).
+int TintPartOf(const SkinTints& t, const char* texName) {
+    if (texName == nullptr) {
+        return -1;
+    }
+    if (strstr(texName, "TLUT") != nullptr) {
+        return -2;
+    }
+    for (int i = 0; i < 3; i++) {
+        for (const char* tex : t.parts[i].textures) {
+            if (tex != nullptr && strstr(texName, tex) != nullptr) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+bool IsTwoWordCommand(s8 op) {
+    return op == (s8)G_SETTIMG_OTR_HASH || op == (s8)G_DL_OTR_HASH || op == (s8)G_VTX_OTR_HASH ||
+           op == (s8)G_BRANCH_Z_OTR || op == (s8)G_MARKER || op == (s8)G_MTX_OTR;
+}
+
+// The display list to draw for this limb: the original, or a tinted copy when this player picked
+// colors for this character.
+Gfx* TintedLimbDL(int index, const SkinDef& d, Gfx* dl) {
+    const SkinTints* t = TintsFor(d);
+    if (t == nullptr || dl == nullptr) {
+        return dl;
+    }
+    s32 colors[3];
+    bool any = false;
+    for (int i = 0; i < 3; i++) {
+        std::string key = std::string("gCoop.P") + std::to_string(index + 1) + "." + t->cvarName + "." + t->parts[i].part;
+        colors[i] = CVarGetInteger(key.c_str(), -1);
+        any |= colors[i] >= 0;
+    }
+    if (!any) {
+        return dl;
+    }
+    TintedDL& entry = sTintedDLs[{ index, (const void*)dl }];
+    if (memcmp(entry.colors, colors, sizeof(colors)) == 0 && !entry.gfx.empty()) {
+        return entry.gfx.data();
+    }
+    memcpy(entry.colors, colors, sizeof(colors));
+    entry.gfx.clear();
+
+    Gfx* src = ResourceMgr_LoadGfxByName((const char*)dl);
+    if (src == nullptr) {
+        return dl;
+    }
+    int current = -1; // tint currently on (part index) or -1
+    for (int i = 0; i < 20000; i++) {
+        Gfx cmd = src[i];
+        s8 op = (s8)(cmd.words.w0 >> 24);
+        if (op == (s8)G_SETTIMG_OTR_HASH || op == (s8)G_SETTIMG_OTR_FILEPATH || op == (s8)G_SETTIMG) {
+            const char* name = ""; // plain G_SETTIMG: segment textures (eyes, mouth), never tinted
+            if (op == (s8)G_SETTIMG_OTR_HASH) {
+                uint64_t hash = ((uint64_t)src[i + 1].words.w0 << 32) + (uint64_t)src[i + 1].words.w1;
+                name = ResourceGetNameByCrc(hash);
+            } else if (op == (s8)G_SETTIMG_OTR_FILEPATH) {
+                name = (const char*)cmd.words.w1;
+            }
+            int part = TintPartOf(*t, name);
+            if (part != -2) {
+                int want = (part >= 0 && colors[part] >= 0) ? part : -1;
+                if (want != current) {
+                    if (want >= 0) {
+                        u32 c = (u32)colors[want];
+                        Gfx on[] = { gsDPSetGrayscaleColor((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255),
+                                     gsSPGrayscale(true) };
+                        entry.gfx.push_back(on[0]);
+                        entry.gfx.push_back(on[1]);
+                    } else {
+                        Gfx off[] = { gsSPGrayscale(false) };
+                        entry.gfx.push_back(off[0]);
+                    }
+                    current = want;
+                }
+            }
+        }
+        if (op == (s8)G_ENDDL) {
+            Gfx off[] = { gsSPGrayscale(false) };
+            entry.gfx.push_back(off[0]);
+            entry.gfx.push_back(cmd);
+            return entry.gfx.data();
+        }
+        entry.gfx.push_back(cmd);
+        if (IsTwoWordCommand(op)) {
+            entry.gfx.push_back(src[++i]);
+        }
+    }
+    entry.gfx.clear(); // no end found: leave it alone
+    return dl;
+}
+
 // Walks the character's skeleton in draw order (like SkelAnime_DrawFlex), putting each piece on its
 // Link joint, or on its parent in the resting pose.
-static void DrawSkinLimb(PlayState* play, const SkinDef& d, void** limbs, Vec3s* joints, int limbIndex, Mtx** mtx) {
+static void DrawSkinLimb(PlayState* play, int player, const SkinDef& d, void** limbs, Vec3s* joints, int limbIndex,
+                         Mtx** mtx) {
     StandardLimb* limb = (StandardLimb*)SEGMENTED_TO_VIRTUAL(limbs[limbIndex]);
     const char* dl = (const char*)limb->dList;
     const SkinLimbRole* role = RoleOf(d, dl);
@@ -1722,17 +1862,17 @@ static void DrawSkinLimb(PlayState* play, const SkinDef& d, void** limbs, Vec3s*
         if (role == nullptr || role->draw) {
             OPEN_DISPS(play->state.gfxCtx);
             gSPMatrix(POLY_OPA_DISP++, *mtx, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-            gSPDisplayList(POLY_OPA_DISP++, limb->dList);
+            gSPDisplayList(POLY_OPA_DISP++, TintedLimbDL(player, d, limb->dList));
             CLOSE_DISPS(play->state.gfxCtx);
         }
         (*mtx)++;
     }
     if (limb->child != LIMB_DONE) {
-        DrawSkinLimb(play, d, limbs, joints, limb->child, mtx);
+        DrawSkinLimb(play, player, d, limbs, joints, limb->child, mtx);
     }
     Matrix_Pop();
     if (limb->sibling != LIMB_DONE) {
-        DrawSkinLimb(play, d, limbs, joints, limb->sibling, mtx);
+        DrawSkinLimb(play, player, d, limbs, joints, limb->sibling, mtx);
     }
 }
 
@@ -1768,7 +1908,7 @@ static void DrawSkin(PlayState* play, Player* p, int def) {
     CLOSE_DISPS(play->state.gfxCtx);
 
     Mtx* cursor = mtx;
-    DrawSkinLimb(play, d, st.skel.skeleton, st.skel.jointTable, 0, &cursor);
+    DrawSkinLimb(play, index, d, st.skel.skeleton, st.skel.jointTable, 0, &cursor);
 }
 
 namespace {

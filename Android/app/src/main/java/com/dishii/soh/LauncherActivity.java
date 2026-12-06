@@ -418,6 +418,23 @@ public class LauncherActivity extends Activity {
         section.addView(modelRow(p, "Young Link", "ChildModel",
                 new String[] { "saria", "mido", "malon" }, new String[] { "Saria", "Mido", "Malon" }, false),
                 cardParams());
+        // The chosen character's own colors (Saria and Mido).
+        String child = SohConfig.getCVarString(coopKey(p, "ChildModel"), "");
+        String character = "saria".equals(child) ? "Saria" : "mido".equals(child) ? "Mido" : null;
+        if (character != null) {
+            int[] originals = "Saria".equals(character)
+                    ? new int[] { 0x3C9628, 0x3CA03C, 0x8C5A28 }   // green hair, green outfit, brown boots
+                    : new int[] { 0xE6781E, 0x3CA03C, 0x8C5A28 };  // orange hair, green outfit, brown shoes
+            String[] parts = { "Hair", "Outfit", "Boots" };
+            String[] labels = { character + "'s hair", character + "'s outfit",
+                    character + ("Saria".equals(character) ? "'s boots" : "'s shoes") };
+            for (int i = 0; i < 3; i++) {
+                String cvar = "gCoop.P" + (p + 1) + "." + character + "." + parts[i];
+                boolean hair = i == 0;
+                section.addView(originalColorRow(labels[i], hair ? HAIR_NAMES : TUNIC_NAMES,
+                        hair ? HAIR_COLORS : TUNIC_COLORS, originals[i], cvar), cardParams());
+            }
+        }
         section.addView(modelRow(p, "Adult Link", "AdultModel", new String[0], new String[0], true), cardParams());
         return section;
     }
@@ -441,8 +458,10 @@ public class LauncherActivity extends Activity {
         int cur = Math.max(0, ids.indexOf(current));
         int[] values = new int[ids.size()];
         for (int i = 0; i < values.length; i++) values[i] = i;
-        View row = cycleRow(label, names.toArray(new String[0]), values, cur,
-                v -> SohConfig.setCVar(coopKey(p, cvar), ids.get(v)));
+        View row = cycleRow(label, names.toArray(new String[0]), values, cur, v -> {
+            SohConfig.setCVar(coopKey(p, cvar), ids.get(v));
+            if ("ChildModel".equals(cvar)) rebuildCoop(cvar + p); // show that character's color options
+        });
         row.setTag(cvar + p);
         return row;
     }
@@ -520,6 +539,51 @@ public class LauncherActivity extends Activity {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stepColor(idx, colors, 1, show, save); return true; }
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stepColor(idx, colors, -1, show, save); return true; }
+            return false;
+        });
+        return row;
+    }
+
+    /** A color row whose first choice is "Original" (CVar -1): the character's own color. */
+    private View originalColorRow(String label, String[] names, int[] colors, int original, String cvar) {
+        String[] n = new String[names.length + 1];
+        int[] c = new int[colors.length + 1];
+        n[0] = "Original";
+        c[0] = -1;
+        System.arraycopy(names, 0, n, 1, names.length);
+        System.arraycopy(colors, 0, c, 1, colors.length);
+        int current = SohConfig.getCVarInt(cvar, -1);
+        LinearLayout row = card();
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(text(label, 17, TEXT, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View swatch = new View(this);
+        GradientDrawable sw = new GradientDrawable();
+        sw.setCornerRadius(dp(6));
+        sw.setStroke(dp(2), 0x66FFFFFF);
+        swatch.setBackground(sw);
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        swp.rightMargin = dp(12);
+        line.addView(swatch, swp);
+        TextView v = text("", 17, GOLD, true);
+        line.addView(v);
+        row.addView(line);
+        final int[] idx = { 0 };
+        for (int i = 1; i < c.length; i++) if (c[i] == current) idx[0] = i;
+        Runnable show = () -> {
+            sw.setColor(0xFF000000 | (idx[0] == 0 ? original : c[idx[0]]));
+            v.setText("◀  " + n[idx[0]] + "  ▶");
+        };
+        show.run();
+        IntSetter save = value -> SohConfig.setCVar(cvar, value);
+        View.OnClickListener next = x -> stepColor(idx, c, 1, show, save);
+        row.setOnClickListener(next);
+        row.setOnKeyListener((x, keyCode, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stepColor(idx, c, 1, show, save); return true; }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stepColor(idx, c, -1, show, save); return true; }
             return false;
         });
         return row;

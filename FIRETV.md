@@ -82,6 +82,10 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   without his body pieces (his hands, sword, shield, items and masks stay), and the character's pieces are drawn on
   his matching joints, so they use all of Link's animations. Heads and pieces with no Link counterpart (Malon's dress) hang
   from their parent in the character's resting pose.
+  **Saria and Mido have their own color options** (hair, outfit, boots/shoes; "Original" keeps theirs), shown under
+  the player when one of them is picked (`gCoop.P<n>.Saria.Hair` etc., 0xRRGGBB or -1). The parts are found by
+  their textures in the character's display lists, and the game's grayscale tint (the one Link's hair color uses)
+  turns them the chosen color. Malon has none.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
