@@ -1,0 +1,7 @@
+{
+  "versionCode": 143,
+  "versionName": "9.0.2-firetv.43",
+  "apk": "ShipOfHarkinian-FireTV.apk",
+  "size": 34442297,
+  "notes": "Scooter: .inc includes so CMake doesn't build them on their own\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01HZj6fpbh1ot8f749UjVj9U\n\n"
+}
