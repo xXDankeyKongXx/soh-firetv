@@ -1083,7 +1083,8 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
         sTemp = coopColor;
         color = &sTemp;
     }
-    if (CouchCoop_GetHairColor(data, &coopColor)) {
+    u8 coopHair = CouchCoop_GetHairColor(data, &coopColor);
+    if (coopHair) {
         gDPSetGrayscaleColor(POLY_OPA_DISP++, coopColor.r, coopColor.g, coopColor.b, 255);
     }
     // #endregion
@@ -1092,6 +1093,11 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
 
     // If we have a custom link model, always use the most detailed LOD
     if (Player_IsCustomLinkModel()) {
+        lod = 0;
+    }
+    // SOH [Couch co-op] per-player hair colors are set up on the detailed head (Young Link's distant
+    // head doesn't switch all of his hair to the player's color), so always use it
+    if (coopHair) {
         lod = 0;
     }
 

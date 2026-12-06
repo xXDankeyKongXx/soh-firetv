@@ -172,8 +172,8 @@ const HairPatch kHairPatches[] = {
     { gLinkAdultHeadFarDL, "Link_Hair14", 122, false, false },
 };
 
-void ApplyHairPatches(bool on) {
-    if (on == sHairPatched) {
+void ApplyHairPatches(bool on, bool force = false) {
+    if (on == sHairPatched && !force) {
         return;
     }
     for (const HairPatch& p : kHairPatches) {
@@ -2063,6 +2063,10 @@ void OnGameFrame() {
     }
     if (active && !sHairPatched && gPlayState != nullptr) {
         ApplyHairPatches(true);
+    } else if (active && gPlayState != nullptr && (sFrameCounter % 20) == 0) {
+        // Again every second: the Cosmetics editor (or a resource reload) can put the head display
+        // lists back the way they were.
+        ApplyHairPatches(true, true);
     } else if (!active && sHairPatched) {
         ApplyHairPatches(false);
     }
