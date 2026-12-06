@@ -917,8 +917,10 @@ void UpdateRevives(PlayState* play) {
 // Young Link can look like Saria, Mido or Malon (per player: gCoop.P<n>.ChildModel). The character
 // is put on Link's own skeleton: Link is drawn as usual except his body pieces, so his animations,
 // hands, sword, shield, items and masks all stay, and the character's body pieces are drawn on
-// Link's matching joints (thighs on thighs, head on head...). Character pieces with no Link
-// counterpart (Malon's dress) hang from their parent in the character's own resting pose.
+// Link's matching joints (thighs on thighs, arms on arms...). Character pieces with no Link
+// counterpart (Malon's dress) hang from their parent in the character's own resting pose. Heads
+// do too: the characters' head pieces face a different way than Link's head joint (on his joint
+// they bent forward as if the neck snapped), so they sit on the chest the way the character holds it.
 
 struct SkinLimbRole {
     const char* dl;  // part of the character's display list name
@@ -949,7 +951,6 @@ const SkinDef kSkins[] = {
       { SKIN_LEGS("gSariaWaistDL", "gSariaRightThighDL", "gSariaRightShinDL", "gSariaRightFootDL",
                   "gSariaLeftThighDL", "gSariaLeftShinDL", "gSariaLeftFootDL"),
         { "gSariaChestDL", PLAYER_LIMB_TORSO, true },
-        { "gSariaHeadDL", PLAYER_LIMB_HEAD, true },
         { "gSariaRightShoulderDL", PLAYER_LIMB_R_SHOULDER, true },
         { "gSariaRightArmDL", PLAYER_LIMB_R_FOREARM, true },
         { "gSariaRightHand", PLAYER_LIMB_R_HAND, false },
@@ -966,7 +967,6 @@ const SkinDef kSkins[] = {
       { SKIN_LEGS("gMidoWaistDL", "gMidoRightThighDL", "gMidoRightLegDL", "gMidoRightFootDL", "gMidoLeftThighDL",
                   "gMidoLeftLegDL", "gMidoLeftFootDL"),
         { "gMidoTorsoDL", PLAYER_LIMB_TORSO, true },
-        { "gMidoHeadDL", PLAYER_LIMB_HEAD, true },
         { "gMidoRightUpperArmDL", PLAYER_LIMB_R_SHOULDER, true },
         { "gMidoRightForearmDL", PLAYER_LIMB_R_FOREARM, true },
         { "gMidoRightHandDL", PLAYER_LIMB_R_HAND, false },
@@ -988,7 +988,6 @@ const SkinDef kSkins[] = {
         { "gMalonChildLeftShinDL", PLAYER_LIMB_L_SHIN, true },
         { "gMalonChildLeftFootDL", PLAYER_LIMB_L_FOOT, true },
         { "gMalonChildChestDL", PLAYER_LIMB_TORSO, true },
-        { "gMalonChildHeadDL", PLAYER_LIMB_HEAD, true },
         { "gMalonChildRightShoulderDL", PLAYER_LIMB_R_SHOULDER, true },
         { "gMalonChildRightArmDL", PLAYER_LIMB_R_FOREARM, true },
         { "gMalonChildRightHandDL", PLAYER_LIMB_R_HAND, false },

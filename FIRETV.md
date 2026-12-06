@@ -80,7 +80,7 @@ characters, shown over their head), a tunic color and a hair color. Settings are
 - **Character models:** each player picks a model for Young Link and for Adult Link separately
   (`gCoop.P<n>.ChildModel` / `AdultModel`). Young Link can be **Saria**, **Mido** or **Malon**. They're put on Young Link's own skeleton: Link is drawn
   without his body pieces (his hands, sword, shield, items and masks stay), and the character's pieces are drawn on
-  his matching joints, so they use all of Link's animations. Pieces with no Link counterpart (Malon's dress) hang
+  his matching joints, so they use all of Link's animations. Heads and pieces with no Link counterpart (Malon's dress) hang
   from their parent in the character's resting pose.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
