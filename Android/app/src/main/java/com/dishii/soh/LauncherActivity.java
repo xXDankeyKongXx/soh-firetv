@@ -95,7 +95,10 @@ public class LauncherActivity extends Activity {
         buildShell();
         showPane("play");
         if (!hasStorage()) requestStorage();
-        else io.execute(() -> ModInstaller.cleanupStaging(getCacheDir()));
+        else io.execute(() -> {
+            ModInstaller.cleanupStaging(getCacheDir());
+            CharacterImporter.installBundled(this); // Peach and any other built-in characters
+        });
         checkForUpdate();
     }
 
@@ -345,6 +348,7 @@ public class LauncherActivity extends Activity {
             updateCoopControllers(players);
 
             coopModels = hasStorage() ? ModInstaller.findModelMods() : new ArrayList<>();
+            if (hasStorage()) CharacterImporter.installBundled(this); // in case storage was just allowed
             coopCharacters = hasStorage() ? CharacterImporter.listImported() : new ArrayList<>();
             for (int p = 0; p < players; p++) {
                 col.addView(coopPlayerSection(p));
@@ -362,6 +366,8 @@ public class LauncherActivity extends Activity {
                     + "site) in the TV's Download folder, then pick it here. It's turned into a character for "
                     + "Young or Adult Link and stays on this TV only. In the game it appears once that Link has "
                     + "stood still for a moment.", 14, MUTED, false));
+            col.addView(text("Peach (Mario Party model ripped by Alec Pike) comes with the app and can be "
+                    + "picked for Young or Adult Link.", 14, MUTED, false));
             col.addView(text("Young Link can play as Saria, Mido or Malon: they move with all of Young Link's "
                     + "animations and use and show his sword, shield and items. Installed Link model mods are listed "
                     + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",

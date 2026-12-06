@@ -89,7 +89,7 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
 - **Imported characters:** **Co-op → Import character from Download…** turns a model .zip in the TV's Download
-  folder (an .obj with its .mtl and textures, as model sites provide) into a character for Young or Adult Link
+  folder (an .obj with its .mtl and textures, as model sites provide) into a character for Young or Adult Link. **Peach** (Mario Party model ripped by Alec Pike) comes built in (`Android/app/src/main/assets/coop_characters/peach.cpsk`, copied to the device by the launcher)
   (`SOH/coop_characters/<id>.cpsk`, picked as `custom:<id>`). It stays on the TV; nothing is added to the app or
   this repository (ripped models belong to their game's owner). The importer (`CharacterImporter.java`) cuts the
   model into parts that follow Link's joints (separate pieces whole, a single mesh per triangle, by height and side;

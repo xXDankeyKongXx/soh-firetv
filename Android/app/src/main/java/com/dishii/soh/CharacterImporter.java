@@ -350,6 +350,32 @@ final class CharacterImporter {
         return id;
     }
 
+    /**
+     * Characters that come with the app (assets/coop_characters/*.cpsk), copied to the device so
+     * they show up like imported ones. Peach: Mario Party model ripped by Alec Pike.
+     */
+    static void installBundled(android.content.Context context) {
+        try {
+            String[] names = context.getAssets().list("coop_characters");
+            if (names == null) return;
+            File dir = charactersDir();
+            if (!dir.exists() && !dir.mkdirs()) return;
+            for (String n : names) {
+                if (!n.endsWith(".cpsk")) continue;
+                byte[] data;
+                try (InputStream in = context.getAssets().open("coop_characters/" + n)) {
+                    data = readAll(in);
+                }
+                File dest = new File(dir, n);
+                if (dest.exists() && dest.length() == data.length) continue; // already there
+                try (OutputStream o = new FileOutputStream(dest)) {
+                    o.write(data);
+                }
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
     static boolean delete(String id) {
         return new File(charactersDir(), id + ".cpsk").delete();
     }
