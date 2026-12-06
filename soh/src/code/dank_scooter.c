@@ -5,7 +5,7 @@
 #include "global.h"
 #include "soh/Enhancements/QuestBag/QuestBag.h"
 
-#include "dank_scooter_model.inc.c"
+#include "dank_scooter_model.inc" // not .c: CMake compiles every src/*.c on its own
 
 Gfx* gDankScooterDL = sScooterDL;
 

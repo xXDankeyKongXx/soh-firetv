@@ -3428,7 +3428,7 @@ void Player_DestroyHookshot(Player* this) {
     }
 }
 
-#include "z_player_scooter.inc.c"
+#include "z_player_scooter.inc" // not .c: CMake compiles every src/*.c on its own
 
 void Player_UseItem(PlayState* play, Player* this, s32 item) {
     s8 itemAction;
