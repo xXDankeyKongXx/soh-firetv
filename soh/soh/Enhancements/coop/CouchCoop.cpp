@@ -42,7 +42,8 @@ void Player_DetachHeldActor(PlayState* play, Player* player);
 void Player_Draw(Actor* actor, PlayState* play);
 }
 
-#define COOP_MAX_PLAYERS 4
+#define COOP_MAX_PLAYERS 4 // storage for player slots; co-op itself is 2 players (COOP_PLAYERS)
+#define COOP_PLAYERS 2
 #define COOP_NAME_MAX 8
 
 // Logic runs at 20 frames per second.
@@ -95,7 +96,7 @@ std::string Key(int player, const char* field) {
 }
 
 int PlayerCount() {
-    return std::clamp((int)CVarGetInteger("gCoop.Players", 2), 1, COOP_MAX_PLAYERS);
+    return std::clamp((int)CVarGetInteger("gCoop.Players", COOP_PLAYERS), 1, COOP_PLAYERS);
 }
 
 bool Active() {

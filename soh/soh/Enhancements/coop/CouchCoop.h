@@ -12,7 +12,7 @@
 //
 // Settings (written by the Fire TV launcher):
 //   gCoop.Enabled        0/1
-//   gCoop.Players        2..4
+//   gCoop.Players        2 (co-op is 2 players; larger values are treated as 2)
 //   gCoop.P<n>.Name      up to 8 characters, shown over that player's head (n = 1..4)
 //   gCoop.P<n>.Tunic     0xRRGGBB tunic color (Player 1: Kokiri tunic only)
 //   gCoop.P<n>.Hair      0xRRGGBB hair color

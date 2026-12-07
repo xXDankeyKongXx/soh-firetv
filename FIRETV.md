@@ -65,7 +65,7 @@ controller.
 
 ## Couch co-op (experimental)
 
-Set up in the launcher under **Co-op**: turn it on, choose 2–4 players, then give each player a name (up to 8
+Set up in the launcher under **Co-op**: turn it on (co-op is 2 players), then give each player a name (up to 8
 characters, shown over their head), a tunic color and a hair color. Settings are the `gCoop.*` CVars.
 
 - Each extra player is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield,
@@ -76,7 +76,7 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   Choices are saved per player (`gCoop.P<n>.Items`).
 - **Carrying each other:** walk up to another player, face them and press **A** to lift them overhead, like a pot.
   Press **A** again to throw them (while moving) or set them down (standing still). The player being carried can
-  press **A** to wriggle free. Players 2–4 can carry Player 1 too.
+  press **A** to wriggle free. Player 2 can carry Player 1 too.
 - **Character models:** each player picks a model for Young Link and for Adult Link separately
   (`gCoop.P<n>.ChildModel` / `AdultModel`). Young Link can be **Saria**, **Mido** or **Malon**. They're put on Young Link's own skeleton: Link is drawn
   without his body pieces (his hands, sword, shield, items and masks stay), and the character's pieces are drawn on
@@ -98,7 +98,7 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   are recorded; the character is then sized so its neck sits at Link's and drawn on his joints, with Link's hands,
   sword, shield and items kept.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
-  (in their tunic color) and hearts. While it's open, players 2–4 can still press Start and set their own items.
+  (in their tunic color) and hearts. While it's open, Player 2 can still press Start and set their own items.
 - Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
   hookshot/longshot and Megaton Hammer. The item bag and ammo are shared. Items that act on the whole game (ocarina,
   bottles, masks, magic spells, Lens of Truth, magic arrows) stay Player 1's. Aiming shows a first-person view in
@@ -111,8 +111,8 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   Player 1's normal death runs (a bottled fairy still saves them), then game over. Player 1 falls straight to the
   normal death when carrying a fairy, in water, or hanging from a ledge or ladder. Anyone who falls out of the level or ends up far behind is pulled back to
   Player 1.
-- Controllers: with a gamepad for everyone, gamepads go to players 1–4 in connection order. With one gamepad fewer,
-  Player 1 plays with the remote and the gamepads go to players 2–4.
+- Controllers: with a gamepad for everyone, gamepads go to players 1 and 2 in connection order. With one gamepad fewer,
+  Player 1 plays with the remote and the gamepad goes to Player 2.
 - Player 1's color shows on the Kokiri tunic only, so Goron and Zora tunics still look like what they are.
 - With co-op on, controllers 2–4 no longer reach the original game's debug features (frame advance, language switch,
   camera debug keys).
@@ -128,7 +128,7 @@ characters, shown over their head), a tunic color and a hair color. Settings are
 - **Rearranging**: hold **A** for 3 seconds on any item to pick it up, move the cursor anywhere (empty spots too, or
   onto the bag to open it), **A** drops it (swapping), **B** puts it back. Only the layout changes; it's kept in the
   save file.
-- **Co-op**: once Player 1 has the bag, Players 2-4 get a Quest Bag entry at the end of their own item menu that
+- **Co-op**: once Player 1 has the bag, Player 2 gets a Quest Bag entry at the end of their own item menu that
   shows the bag as Player 1 arranged it, so Player 1 can put items there to point at what's needed. Anything there
   that the player can use goes on their C or D-pad buttons as usual.
 - **Scooter**: sold once at the Kokiri Shop for 99 rupees, in place of the 10 arrows. Child Link only, C buttons

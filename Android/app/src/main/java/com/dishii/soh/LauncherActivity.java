@@ -280,7 +280,7 @@ public class LauncherActivity extends Activity {
     // Couch co-op (engine side: soh/soh/Enhancements/coop/CouchCoop.cpp)
     // =============================================================================================
 
-    static final int COOP_MAX = 4;
+    static final int COOP_MAX = 2; // co-op is 2 players
     static final String[] TUNIC_NAMES = { "Green", "Red", "Blue", "Purple", "Yellow", "Orange", "Pink", "Teal",
                                           "White", "Black" };
     static final int[] TUNIC_COLORS = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4, 0xE6C81E, 0xE6781E, 0xE65AA0,
@@ -307,15 +307,15 @@ public class LauncherActivity extends Activity {
     private void buildCoopPane(String focusTag) {
         LinearLayout col = column();
         col.addView(header("Couch co-op",
-                "Up to 4 players on this TV, one controller each. Player 1 keeps the camera, items and menus; "
-                + "the others fight alongside with their own items."));
+                "2 players on this TV, one controller each. Player 1 keeps the camera, items and menus; "
+                + "Player 2 fights alongside with their own items."));
 
         boolean on = SohConfig.getCVarInt("gCoop.Enabled", 0) == 1;
-        int players = Math.max(2, Math.min(COOP_MAX, SohConfig.getCVarInt("gCoop.Players", 2)));
+        int players = COOP_MAX;
 
         View onRow = cycleRow("Co-op", new String[] { "Off", "On" }, new int[] { 0, 1 }, on ? 1 : 0, v -> {
             SohConfig.setCVar("gCoop.Enabled", v);
-            if (v == 1 && SohConfig.getCVar("gCoop.Players") == null) SohConfig.setCVar("gCoop.Players", 2);
+            if (v == 1) SohConfig.setCVar("gCoop.Players", COOP_MAX);
             rebuildCoop("enabled");
         });
         onRow.setTag("enabled");
@@ -323,24 +323,13 @@ public class LauncherActivity extends Activity {
 
         View focus = onRow;
         if (on) {
-            View countRow = cycleRow("Players", new String[] { "2 players", "3 players", "4 players" },
-                    new int[] { 2, 3, 4 }, players, v -> {
-                        SohConfig.setCVar("gCoop.Players", v);
-                        rebuildCoop("players");
-                    });
-            countRow.setTag("players");
-            col.addView(countRow, cardParams());
-            if ("players".equals(focusTag)) focus = countRow;
-
-            if (players == 2) {
-                View splitRow = cycleRow("Split screen", new String[] { "On", "Off" }, new int[] { 1, 0 },
-                        SohConfig.getCVarInt("gCoop.SplitScreen", 1), v -> SohConfig.setCVar("gCoop.SplitScreen", v));
-                splitRow.setTag("split");
-                col.addView(splitRow, cardParams());
-                col.addView(text("Split screen: Player 1 on the left, Player 2 on the right, each with their own "
-                        + "camera and HUD. The game draws everything twice, so it runs a bit slower. With 3–4 "
-                        + "players everyone shares one screen.", 13, MUTED, false));
-            }
+            View splitRow = cycleRow("Split screen", new String[] { "On", "Off" }, new int[] { 1, 0 },
+                    SohConfig.getCVarInt("gCoop.SplitScreen", 1), v -> SohConfig.setCVar("gCoop.SplitScreen", v));
+            splitRow.setTag("split");
+            col.addView(splitRow, cardParams());
+            col.addView(text("Split screen: Player 1 on the left, Player 2 on the right, each with their own "
+                    + "camera and HUD. The game draws everything twice, so it runs a bit slower. Off: both players "
+                    + "share one screen.", 13, MUTED, false));
 
             coopControllers = text("", 14, MUTED, false);
             coopControllers.setPadding(dp(4), dp(2), dp(4), dp(10));
@@ -378,7 +367,7 @@ public class LauncherActivity extends Activity {
                     + "to carry them, hold A for 3 seconds to revive. Everyone down = game over.",
                     14, MUTED, false));
         } else {
-            col.addView(text("Turn co-op on to set up 2–4 players: names over their heads, tunic and hair colors.",
+            col.addView(text("Turn co-op on to set up 2 players: names over their heads, tunic and hair colors.",
                     15, MUTED, false));
         }
         if (MainActivity.sGameRunning) {
@@ -399,7 +388,7 @@ public class LauncherActivity extends Activity {
 
     private String coopSummary() {
         if (!hasStorage() || SohConfig.getCVarInt("gCoop.Enabled", 0) != 1) return "\nCo-op: off";
-        return "\nCo-op: " + Math.max(2, Math.min(COOP_MAX, SohConfig.getCVarInt("gCoop.Players", 2))) + " players";
+        return "\nCo-op: " + COOP_MAX + " players";
     }
 
     private void rebuildCoop(String focusTag) {
