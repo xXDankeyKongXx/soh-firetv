@@ -104,7 +104,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        watchControllers(0);
+        watchControllers(false);
         for (AlertDialog d : dialogs) if (d.isShowing()) d.dismiss();
         dialogs.clear();
         io.shutdownNow();
