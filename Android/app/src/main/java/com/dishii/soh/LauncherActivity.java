@@ -280,7 +280,7 @@ public class LauncherActivity extends Activity {
     // Couch co-op (engine side: soh/soh/Enhancements/coop/CouchCoop.cpp)
     // =============================================================================================
 
-    static final int COOP_MAX = 2; // co-op is 2 players
+    static final int COOP_PLAYERS = 2; // Player 1 and Player 2
     static final String[] TUNIC_NAMES = { "Green", "Red", "Blue", "Purple", "Yellow", "Orange", "Pink", "Teal",
                                           "White", "Black" };
     static final int[] TUNIC_COLORS = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4, 0xE6C81E, 0xE6781E, 0xE65AA0,
@@ -290,8 +290,8 @@ public class LauncherActivity extends Activity {
     static final int[] HAIR_COLORS = { 0xFFAD1B, 0x6E3C14, 0x282828, 0xF0F0F0, 0xC83C1E, 0x3C64DC, 0x3CB43C,
                                        0xF08CC8, 0x8C50C8 };
     // Same defaults as the game (CouchCoop.cpp kDefaultTunic / kDefaultHair).
-    static final int[] DEFAULT_TUNIC = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4 };
-    static final int[] DEFAULT_HAIR = { 0xFFAD1B, 0x6E3C14, 0x282828, 0xF0F0F0 };
+    static final int[] DEFAULT_TUNIC = { 0x1E691B, 0xC8281E };
+    static final int[] DEFAULT_HAIR = { 0xFFAD1B, 0x6E3C14 };
 
     private TextView coopControllers;
     private InputManager.InputDeviceListener coopDeviceListener;
@@ -311,11 +311,9 @@ public class LauncherActivity extends Activity {
                 + "Player 2 fights alongside with their own items."));
 
         boolean on = SohConfig.getCVarInt("gCoop.Enabled", 0) == 1;
-        int players = COOP_MAX;
 
         View onRow = cycleRow("Co-op", new String[] { "Off", "On" }, new int[] { 0, 1 }, on ? 1 : 0, v -> {
             SohConfig.setCVar("gCoop.Enabled", v);
-            if (v == 1) SohConfig.setCVar("gCoop.Players", COOP_MAX);
             rebuildCoop("enabled");
         });
         onRow.setTag("enabled");
@@ -334,12 +332,12 @@ public class LauncherActivity extends Activity {
             coopControllers = text("", 14, MUTED, false);
             coopControllers.setPadding(dp(4), dp(2), dp(4), dp(10));
             col.addView(coopControllers);
-            updateCoopControllers(players);
+            updateCoopControllers();
 
             coopModels = hasStorage() ? ModInstaller.findModelMods() : new ArrayList<>();
             if (hasStorage()) CharacterImporter.installBundled(this); // in case storage was just allowed
             coopCharacters = hasStorage() ? CharacterImporter.listImported() : new ArrayList<>();
-            for (int p = 0; p < players; p++) {
+            for (int p = 0; p < COOP_PLAYERS; p++) {
                 col.addView(coopPlayerSection(p));
             }
             TextView importButton = button("Import character from Download…", 16);
@@ -362,9 +360,9 @@ public class LauncherActivity extends Activity {
                     + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",
                     14, MUTED, false));
 
-            col.addView(text("Extra players: A jump/roll/lift · B sword · R shield · Z target · C/D-pad their own "
+            col.addView(text("Player 2: A jump/roll/lift · B sword · R shield · Z target · C/D-pad their own "
                     + "items · Start = their item menu (and Warp to P1). Out of hearts = down: tap A next to them "
-                    + "to carry them, hold A for 3 seconds to revive. Everyone down = game over.",
+                    + "to carry them, hold A for 3 seconds to revive. Both down = game over.",
                     14, MUTED, false));
         } else {
             col.addView(text("Turn co-op on to set up 2 players: names over their heads, tunic and hair colors.",
@@ -383,12 +381,12 @@ public class LauncherActivity extends Activity {
             if (tagged != null) focus = tagged;
         }
         focus.requestFocus();
-        watchControllers(on ? players : 0);
+        watchControllers(on);
     }
 
     private String coopSummary() {
         if (!hasStorage() || SohConfig.getCVarInt("gCoop.Enabled", 0) != 1) return "\nCo-op: off";
-        return "\nCo-op: " + COOP_MAX + " players";
+        return "\nCo-op: 2 players";
     }
 
     private void rebuildCoop(String focusTag) {
@@ -696,7 +694,8 @@ public class LauncherActivity extends Activity {
         return pads;
     }
 
-    private void updateCoopControllers(int players) {
+    private void updateCoopControllers() {
+        final int players = COOP_PLAYERS;
         if (coopControllers == null) return;
         List<InputDevice> pads = realGamepads();
         StringBuilder sb = new StringBuilder("Controllers: ");
@@ -715,18 +714,18 @@ public class LauncherActivity extends Activity {
     }
 
     /** Keep the controller line current while the Co-op pane is open. */
-    private void watchControllers(int players) {
+    private void watchControllers(boolean on) {
         InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
         if (im == null) return;
         if (coopDeviceListener != null) im.unregisterInputDeviceListener(coopDeviceListener);
         coopDeviceListener = null;
-        if (players <= 0) return;
+        if (!on) return;
         coopDeviceListener = new InputManager.InputDeviceListener() {
             @Override public void onInputDeviceAdded(int id) { refresh(); }
             @Override public void onInputDeviceRemoved(int id) { refresh(); }
             @Override public void onInputDeviceChanged(int id) { refresh(); }
             private void refresh() {
-                if ("coop".equals(currentPane)) updateCoopControllers(players);
+                if ("coop".equals(currentPane)) updateCoopControllers();
             }
         };
         im.registerInputDeviceListener(coopDeviceListener, null);

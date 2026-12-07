@@ -65,15 +65,15 @@ controller.
 
 ## Couch co-op (experimental)
 
-Set up in the launcher under **Co-op**: turn it on (co-op is 2 players), then give each player a name (up to 8
+Set up in the launcher under **Co-op**: turn it on (co-op is for 2 players), then give each player a name (up to 8
 characters, shown over their head), a tunic color and a hair color. Settings are the `gCoop.*` CVars.
 
-- Each extra player is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield,
+- Player 2 is a real, playable Link (the same technique as Dark Link): walk, jump, roll, sword, shield,
   Z-targeting and items. Player 1 keeps the main camera, the pause menu and the shared hearts.
-- **Own items:** each extra player presses **Start** to open their own item menu (in their half when split). Move
+- **Own items:** Player 2 presses **Start** to open their own item menu (in their half when split). Move
   with the stick, then press a C button or a D-pad direction to put the highlighted item there (again to take it off).
   **Warp to P1** brings them back to Player 1; **B** or **Start** closes. Their Link stands still while it's open.
-  Choices are saved per player (`gCoop.P<n>.Items`).
+  Choices are saved in `gCoop.P2.Items`.
 - **Carrying each other:** walk up to another player, face them and press **A** to lift them overhead, like a pot.
   Press **A** again to throw them (while moving) or set them down (standing still). The player being carried can
   press **A** to wriggle free. Player 2 can carry Player 1 too.
@@ -99,22 +99,22 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   sword, shield and items kept.
 - **Pause menu:** Player 1's pause menu works as usual and shows a strip along the bottom with every player's name
   (in their tunic color) and hearts. While it's open, Player 2 can still press Start and set their own items.
-- Items extra players can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
+- Items Player 2 can use: Deku Sticks, Deku Nuts, bombs, Bombchus, slingshot, boomerang, bow (plain arrows),
   hookshot/longshot and Megaton Hammer. The item bag and ammo are shared. Items that act on the whole game (ocarina,
   bottles, masks, magic spells, Lens of Truth, magic arrows) stay Player 1's. Aiming shows a first-person view in
   Player 2's half.
-- Extra players have their own health. **Downed, not out:** a player (Player 1 included) who runs out of hearts falls
-  down while anyone else is still standing. Stand next to them and **hold A for 3 seconds** to revive them with half
+- Player 2 has their own health. **Downed, not out:** a player (Player 1 included) who runs out of hearts falls
+  down while the other player is still standing. Stand next to them and **hold A for 3 seconds** to revive them with half
   their hearts; a "Hold A to revive" prompt with a progress bar shows when you're close enough. **Tap A** instead to
   pick them up (they stay lying down) and tap again to throw or set them down; reviving only works while they're
-  lying on the ground. When everyone is down,
+  lying on the ground. When both are down,
   Player 1's normal death runs (a bottled fairy still saves them), then game over. Player 1 falls straight to the
   normal death when carrying a fairy, in water, or hanging from a ledge or ladder. Anyone who falls out of the level or ends up far behind is pulled back to
   Player 1.
 - Controllers: with a gamepad for everyone, gamepads go to players 1 and 2 in connection order. With one gamepad fewer,
   Player 1 plays with the remote and the gamepad goes to Player 2.
 - Player 1's color shows on the Kokiri tunic only, so Goron and Zora tunics still look like what they are.
-- With co-op on, controllers 2–4 no longer reach the original game's debug features (frame advance, language switch,
+- With co-op on, the other controllers no longer reach the original game's debug features (frame advance, language switch,
   camera debug keys).
 - Code: `soh/soh/Enhancements/coop/CouchCoop.cpp`, plus small hooks in `z_actor.c` (spawning, and pointing
   `GET_PLAYER` at the right Link while its arrows/bombs/hookshot update), `z_player.c` (item buttons) and
@@ -221,7 +221,7 @@ adb shell am start -n com.dishii.soh/.MainActivity --es rom /sdcard/Download/oot
 
 ## Known limits
 
-- Couch co-op is new and untested on hardware: extra players can't use C-button items, open doors or chests, or
+- Couch co-op is new and untested on hardware: Player 2 can't use C-button items, open doors or chests, or
   talk to people. Hair colors apply to the original Link model, not to custom model mods.
 - The 32-bit native build is the untested part. Upstream already has 32-bit fixes and builds `armeabi-v7a` in debug, but memory on a 2 GB TV needs a real test. If it crashes in-game, try `--ei resolution 480` and keep HD texture packs out of `SOH/mods`.
 - If you turn on **Settings → Menu → Search autofocus**, the search box keeps grabbing input and the LB/RB, LT/RT

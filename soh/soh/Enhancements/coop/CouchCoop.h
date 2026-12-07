@@ -1,22 +1,21 @@
 #ifndef COUCH_COOP_H
 #define COUCH_COOP_H
 
-// Couch co-op: up to three extra Links on the same TV, each on its own controller.
+// Couch co-op: a second Link on the same TV, on its own controller.
 //
-// Extra players are real Player actors running the normal player code with their own controller
-// input, the way Dark Link works (z_en_torch2.c). They live in the NPC actor category, so the
-// player code treats them as "not the main player": no camera, HUD, dialogue or shared hearts.
-// Player 1 keeps all of that. Each extra Link has its own health and its own C/D-pad items (set
+// Player 2 is a real Player actor running the normal player code with their own controller
+// input, the way Dark Link works (z_en_torch2.c). It lives in the NPC actor category, so the
+// player code treats it as "not the main player": no camera, HUD, dialogue or shared hearts.
+// Player 1 keeps all of that. Player 2's Link has its own health and its own C/D-pad items (set
 // from its own item menu on Start), is pulled back to Player 1 when it falls behind, and comes
 // back a few seconds after being knocked out. Ammo and the item bag are shared.
 //
 // Settings (written by the Fire TV launcher):
 //   gCoop.Enabled        0/1
-//   gCoop.Players        2 (co-op is 2 players; larger values are treated as 2)
-//   gCoop.P<n>.Name      up to 8 characters, shown over that player's head (n = 1..4)
+//   gCoop.P<n>.Name      up to 8 characters, shown over that player's head (n = 1..2)
 //   gCoop.P<n>.Tunic     0xRRGGBB tunic color (Player 1: Kokiri tunic only)
 //   gCoop.P<n>.Hair      0xRRGGBB hair color
-//   gCoop.P<n>.Items     players 2-4: their C-left,C-down,C-right,D-up,D-down,D-left,D-right items
+//   gCoop.P2.Items       Player 2's C-left,C-down,C-right,D-up,D-down,D-left,D-right items
 
 #include <z64.h>
 
@@ -30,10 +29,10 @@ extern s32 gCouchCoopSpawningSlot;
 // Called from Actor_Spawn for an ACTOR_PLAYER spawned by co-op, before its init runs.
 void CouchCoop_PrepareSpawnedActor(PlayState* play, Actor* actor);
 
-// True while co-op is on with at least two players.
+// True while co-op is on.
 u8 CouchCoop_IsActive(void);
 
-// Controller input for the original game's debug features on ports 2-4. Returns an empty input
+// Controller input for the original game's debug features on the other controller ports. Returns an empty input
 // while co-op is active, so extra players' buttons can't trigger frame advance, language switching
 // or camera debug modes.
 Input* CouchCoop_FilterDebugInput(Input* input);

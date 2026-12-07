@@ -42,8 +42,7 @@ void Player_DetachHeldActor(PlayState* play, Player* player);
 void Player_Draw(Actor* actor, PlayState* play);
 }
 
-#define COOP_MAX_PLAYERS 4 // storage for player slots; co-op itself is 2 players (COOP_PLAYERS)
-#define COOP_PLAYERS 2
+#define COOP_PLAYERS 2 // Player 1 and Player 2
 #define COOP_NAME_MAX 8
 
 // Logic runs at 20 frames per second.
@@ -59,7 +58,7 @@ u8 gCouchCoopViewPass = 0;
 namespace {
 
 struct Slot {
-    Player* actor = nullptr; // extra Link (players 2-4); null when not spawned
+    Player* actor = nullptr; // Player 2's Link; null when not spawned
     Input input = {};        // this frame's input (static storage: the player code keeps a pointer)
     s16 health = 0;          // in 1/16 hearts, like gSaveContext.health
     s16 magic = 0;           // like gSaveContext.magic (own meter; shown on the split-screen HUD)
@@ -80,7 +79,7 @@ struct Slot {
     s8 bagCursor = 0;     // 0..8
 };
 
-Slot sSlots[COOP_MAX_PLAYERS]; // index 0 = Player 1 (never spawned), 1..3 = players 2-4
+Slot sSlots[COOP_PLAYERS]; // index 0 = Player 1 (never spawned), 1 = Player 2
 Actor* sTaggedP1 = nullptr;
 s32 sSceneFrames = 0;
 u32 sFrameCounter = 0;
@@ -88,19 +87,15 @@ bool sHairPatched = false;
 bool sControllersAssigned = false;
 Input sEmptyInput = {};
 
-const u32 kDefaultTunic[COOP_MAX_PLAYERS] = { 0x1E691B, 0xC8281E, 0x2850D2, 0x8C32B4 };
-const u32 kDefaultHair[COOP_MAX_PLAYERS] = { 0xFFAD1B, 0x6E3C14, 0x282828, 0xF0F0F0 };
+const u32 kDefaultTunic[COOP_PLAYERS] = { 0x1E691B, 0xC8281E };
+const u32 kDefaultHair[COOP_PLAYERS] = { 0xFFAD1B, 0x6E3C14 };
 
 std::string Key(int player, const char* field) {
     return "gCoop.P" + std::to_string(player + 1) + "." + field;
 }
 
-int PlayerCount() {
-    return std::clamp((int)CVarGetInteger("gCoop.Players", COOP_PLAYERS), 1, COOP_PLAYERS);
-}
-
 bool Active() {
-    return CVarGetInteger("gCoop.Enabled", 0) != 0 && PlayerCount() >= 2;
+    return CVarGetInteger("gCoop.Enabled", 0) != 0;
 }
 
 Color_RGB8 ColorSetting(int player, const char* field, u32 fallback) {
@@ -123,7 +118,7 @@ int SlotForActor(const void* actor) {
     if (actor == nullptr) {
         return -1;
     }
-    for (int i = 1; i < COOP_MAX_PLAYERS; i++) {
+    for (int i = 1; i < COOP_PLAYERS; i++) {
         if (sSlots[i].actor != nullptr && (const void*)sSlots[i].actor == actor) {
             return i;
         }
@@ -199,10 +194,10 @@ void ApplyHairPatches(bool on, bool force = false) {
 }
 
 // ---- Controllers ------------------------------------------------------------------------------
-// LUS reads every connected gamepad into port 1 and ignores them all on ports 2-4. Co-op gives
-// each extra player one gamepad on their own port. The Fire TV remote and the on-screen/remote
-// virtual controller always stay with Player 1. If there are fewer gamepads than players, Player 1
-// plays with the remote and the gamepads go to players 2, 3, 4.
+// LUS reads every connected gamepad into port 1 and ignores them all on the other ports. Co-op gives
+// Player 2 a gamepad on port 2. The Fire TV remote and the on-screen/remote
+// virtual controller always stay with Player 1. With only one gamepad, Player 1 plays with the
+// remote and the gamepad goes to Player 2.
 
 bool IsRealGamepad(int32_t instanceId) {
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
@@ -218,7 +213,9 @@ bool IsRealGamepad(int32_t instanceId) {
     return false;
 }
 
-void AssignControllers(bool coop, int players) {
+void AssignControllers(bool coop) {
+    const int players = COOP_PLAYERS;
+    const uint8_t kControllerPorts = 4; // every LUS port: a gamepad is kept off all but its owner's
     auto deck = Ship::Context::GetInstance()->GetControlDeck();
     if (deck == nullptr) {
         return;
@@ -242,7 +239,7 @@ void AssignControllers(bool coop, int players) {
             int player = firstPadPlayer + (int)(it - pads.begin());
             owner = (player < players) ? player : 0; // spare gamepads also control Player 1
         }
-        for (uint8_t port = 0; port < COOP_MAX_PLAYERS; port++) {
+        for (uint8_t port = 0; port < kControllerPorts; port++) {
             bool ignored = devices->PortIsIgnoringInstanceId(port, id);
             if (port == owner && ignored) {
                 devices->UnignoreInstanceIdForPort(port, id);
@@ -266,7 +263,7 @@ void AssignControllers(bool coop, int players) {
 // ---- Extra Links ------------------------------------------------------------------------------
 
 void PlaceNearPlayer1(Player* p, Player* p1, int slot) {
-    static const f32 kOffsets[COOP_MAX_PLAYERS][2] = { { 0, 0 }, { -45, -35 }, { 45, -35 }, { 0, -70 } };
+    static const f32 kOffsets[COOP_PLAYERS][2] = { { 0, 0 }, { -45, -35 } };
     f32 s = Math_SinS(p1->actor.shape.rot.y);
     f32 c = Math_CosS(p1->actor.shape.rot.y);
     f32 ox = kOffsets[slot][0], oz = kOffsets[slot][1];
@@ -654,7 +651,7 @@ struct DownState {
     bool down = false;
     s16 progress = 0; // frames A has been held by a reviver
 };
-DownState sDown[COOP_MAX_PLAYERS]; // by player index (0 = Player 1)
+DownState sDown[COOP_PLAYERS]; // by player index (0 = Player 1)
 
 // ---- Carrying each other ----------------------------------------------------------------------
 // Any player can walk up to another and press A to lift them overhead like a pot, then press A
@@ -668,7 +665,7 @@ struct CarryState {
     CarryMode mode = CARRY_NONE;
     s16 timer = 0;
 };
-CarryState sCarry[COOP_MAX_PLAYERS]; // by player index (0 = Player 1)
+CarryState sCarry[COOP_PLAYERS]; // by player index (0 = Player 1)
 
 // Player index of a Link (0 = Player 1), or -1.
 int LinkIndex(PlayState* play, const Player* p) {
@@ -714,8 +711,7 @@ void OfferOtherPlayers(PlayState* play, Player* carrier) {
     if (ci < 0 || !FreeToCarryOrBeCarried(play, carrier, ci) || play->csCtx.state != CS_STATE_IDLE) {
         return;
     }
-    int players = PlayerCount();
-    for (int ti = 0; ti < players && ti < COOP_MAX_PLAYERS; ti++) {
+    for (int ti = 0; ti < COOP_PLAYERS; ti++) {
         Player* t = (ti == ci) ? nullptr : LinkAt(play, ti);
         if (t == nullptr || !CanBeLifted(play, t, ti) || !(t->actor.bgCheckFlags & 1)) {
             continue;
@@ -851,8 +847,7 @@ bool IsStanding(PlayState* play, int index) {
 }
 
 bool AnyoneElseStanding(PlayState* play, int index) {
-    int players = PlayerCount();
-    for (int i = 0; i < players && i < COOP_MAX_PLAYERS; i++) {
+    for (int i = 0; i < COOP_PLAYERS; i++) {
         if (i != index && IsStanding(play, i)) {
             return true;
         }
@@ -922,8 +917,7 @@ int ReviveTarget(PlayState* play, int reviver) {
     }
     int best = -1;
     f32 bestDist = COOP_REVIVE_RANGE;
-    int players = PlayerCount();
-    for (int d = 0; d < players && d < COOP_MAX_PLAYERS; d++) {
+    for (int d = 0; d < COOP_PLAYERS; d++) {
         // Only someone lying on the ground: not while carried or in the air.
         Player* t = (d == reviver || !sDown[d].down || sCarry[d].mode != CARRY_NONE) ? nullptr : LinkAt(play, d);
         if (t == nullptr || fabsf(t->actor.world.pos.y - r->actor.world.pos.y) > 40.0f) {
@@ -942,7 +936,7 @@ int ReviveTarget(PlayState* play, int reviver) {
 // them. A is held back from the player code while it's down and handed over as a press when it's
 // released quickly.
 #define COOP_TAP_FRAMES 8 // released within 0.4 s = a tap
-s16 sAHeldFrames[COOP_MAX_PLAYERS];
+s16 sAHeldFrames[COOP_PLAYERS];
 
 void FilterReviverInput(PlayState* play, int index, Input* input) {
     bool nearDowned = ReviveTarget(play, index) >= 0;
@@ -968,15 +962,14 @@ void UpdateRevives(PlayState* play) {
         gSaveContext.gameMode != GAMEMODE_NORMAL) {
         return;
     }
-    int players = PlayerCount();
-    bool helped[COOP_MAX_PLAYERS] = {};
-    for (int r = 0; r < players && r < COOP_MAX_PLAYERS; r++) {
+    bool helped[COOP_PLAYERS] = {};
+    for (int r = 0; r < COOP_PLAYERS; r++) {
         int d = ReviveTarget(play, r);
         if (d >= 0 && CHECK_BTN_ALL(play->state.input[r].cur.button, BTN_A)) {
             helped[d] = true;
         }
     }
-    for (int d = 0; d < players && d < COOP_MAX_PLAYERS; d++) {
+    for (int d = 0; d < COOP_PLAYERS; d++) {
         if (!sDown[d].down) {
             continue;
         }
@@ -1130,7 +1123,7 @@ struct SkinState {
     u8 eye = 0;
     u32 lastFrame = 0xFFFFFFFF;
 };
-SkinState sSkins[COOP_MAX_PLAYERS]; // by player index
+SkinState sSkins[COOP_PLAYERS]; // by player index
 
 // Link's joint matrices, captured while his skeleton is drawn (see CouchCoop_SkinLimb).
 bool sSkinCapturing = false;
@@ -1168,7 +1161,7 @@ std::map<std::string, CustomSkin> sCustomSkins;
 MtxF sBindRel[2][PLAYER_LIMB_MAX];
 bool sBindReady[2] = { false, false };
 bool sBindSeen[2][PLAYER_LIMB_MAX];
-s16 sStillFrames[COOP_MAX_PLAYERS];
+s16 sStillFrames[COOP_PLAYERS];
 MtxF sSkinActorMtx;
 
 #define SKIN_CUSTOM_BASE 1000
@@ -1481,7 +1474,7 @@ bool SplitShown() {
 }
 
 bool SplitWanted(PlayState* play) {
-    if (!Active() || PlayerCount() != 2 || !CVarGetInteger("gCoop.SplitScreen", 1)) {
+    if (!Active() || !CVarGetInteger("gCoop.SplitScreen", 1)) {
         return false;
     }
     // Player 2 on the field, or knocked out with a camera still in place.
@@ -1802,9 +1795,8 @@ static void DrawItemMenus(PlayState* play) {
     if ((play->pauseCtx.state != 0 && play->pauseCtx.state != COOP_PAUSE_MAIN) || play->pauseCtx.debugState != 0) {
         return; // pause menu opening/closing, saving or game over
     }
-    int players = PlayerCount();
     bool any = false;
-    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+    for (int slot = 1; slot < COOP_PLAYERS; slot++) {
         any |= sSlots[slot].menuOpen && sSlots[slot].actor != nullptr;
     }
     if (!any) {
@@ -1822,7 +1814,7 @@ static void DrawItemMenus(PlayState* play) {
     const s16 cell = 28, icon = 20, pad = 6, titleH = 14, labelH = 8, warpH = 16, hintH = 12;
     const s16 width = COOP_MENU_COLUMNS * cell + pad * 2;
 
-    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+    for (int slot = 1; slot < COOP_PLAYERS; slot++) {
         Slot& s = sSlots[slot];
         if (!s.menuOpen || s.actor == nullptr) {
             continue;
@@ -1915,7 +1907,7 @@ static void DrawItemMenus(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-// Player 2-4's view inside the Quest Bag: the same kind of box, showing the 3x3 cells as Player 1
+// Player 2's view inside the Quest Bag: the same kind of box, showing the 3x3 cells as Player 1
 // arranged them. Items this player can use get their button names; the rest are Player 1's pointers.
 static void DrawBagView(PlayState* play, int slot, std::vector<MenuLabel>* labels) {
     Slot& s = sSlots[slot];
@@ -1986,12 +1978,12 @@ static void DrawBagView(PlayState* play, int slot, std::vector<MenuLabel>* label
 }
 
 // Pause menu roster: a strip along the bottom of Player 1's pause screen with every player's name
-// (in their tunic color) and hearts, and a reminder that players 2-4 have their own item menu.
+// (in their tunic color) and hearts, and a reminder that Player 2 has their own item menu.
 static void DrawPauseRoster(PlayState* play) {
     if (play->pauseCtx.state != COOP_PAUSE_MAIN || play->pauseCtx.debugState != 0) {
         return;
     }
-    int players = std::clamp(PlayerCount(), 1, COOP_MAX_PLAYERS);
+    const int players = COOP_PLAYERS;
 
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
@@ -2049,18 +2041,12 @@ static void DrawPauseRoster(PlayState* play) {
         GfxPrint_SetPosPx(&printer, l.x, l.y);
         GfxPrint_Printf(&printer, "%s", l.text.c_str());
     }
-    if (players > 1) {
-        // Reminder above the strip, only while nobody has their item menu open.
-        bool anyOpen = false;
-        for (int slot = 1; slot < players; slot++) {
-            anyOpen |= sSlots[slot].menuOpen;
-        }
-        if (!anyOpen) {
-            const char* hint = (players == 2) ? "P2: Start = your items" : "P2-P4: Start = your items";
-            GfxPrint_SetColor(&printer, 200, 200, 200, 220);
-            GfxPrint_SetPosPx(&printer, rightEdge - 8 - (s16)strlen(hint) * 8, y0 - 11);
-            GfxPrint_Printf(&printer, "%s", hint);
-        }
+    // Reminder above the strip, only while Player 2's item menu is closed.
+    if (!sSlots[1].menuOpen) {
+        const char* hint = "P2: Start = your items";
+        GfxPrint_SetColor(&printer, 200, 200, 200, 220);
+        GfxPrint_SetPosPx(&printer, rightEdge - 8 - (s16)strlen(hint) * 8, y0 - 11);
+        GfxPrint_Printf(&printer, "%s", hint);
     }
     OVERLAY_DISP = GfxPrint_Close(&printer);
     GfxPrint_Destroy(&printer);
@@ -2075,7 +2061,7 @@ static void DrawRevivePrompts(PlayState* play) {
     if (play->pauseCtx.state != 0 || play->pauseCtx.debugState != 0) {
         return;
     }
-    int players = std::clamp(PlayerCount(), 1, COOP_MAX_PLAYERS);
+    const int players = COOP_PLAYERS;
     struct Prompt {
         int reviver;
         int target;
@@ -2446,7 +2432,7 @@ void CoopPlayer_Update(Actor* actor, PlayState* play) {
     Player* p = (Player*)actor;
     int slot = SlotForActor(actor);
     Player* p1 = GET_PLAYER(play);
-    if (slot < 0 || p1 == nullptr || !Active() || slot >= PlayerCount()) {
+    if (slot < 0 || p1 == nullptr || !Active() || slot >= COOP_PLAYERS) {
         Actor_Kill(actor);
         return;
     }
@@ -2592,10 +2578,9 @@ void OnPlayerUpdate() {
         TagActor(&p1->actor, 0, false);
     }
 
-    int players = PlayerCount();
-    for (int slot = 1; slot < COOP_MAX_PLAYERS; slot++) {
+    for (int slot = 1; slot < COOP_PLAYERS; slot++) {
         Slot& s = sSlots[slot];
-        if (slot >= players || s.actor != nullptr) {
+        if (s.actor != nullptr) {
             continue;
         }
         if (s.koTimer > 0) {
@@ -2652,8 +2637,7 @@ void UpdateMenusWhilePaused() {
         return;
     }
     Player* p1 = GET_PLAYER(play);
-    int players = PlayerCount();
-    for (int slot = 1; slot < players && slot < COOP_MAX_PLAYERS; slot++) {
+    for (int slot = 1; slot < COOP_PLAYERS; slot++) {
         Slot& s = sSlots[slot];
         if (s.actor == nullptr || s.actor->actor.update == nullptr) {
             continue;
@@ -2674,7 +2658,7 @@ void OnGameFrame() {
     bool active = Active();
     // Re-apply the controller split every second: connecting or removing a gamepad resets it.
     if ((sFrameCounter++ % 20) == 0 && (active || sControllersAssigned)) {
-        AssignControllers(active, PlayerCount());
+        AssignControllers(active);
     }
     if (active && !sHairPatched && gPlayState != nullptr) {
         ApplyHairPatches(true);
@@ -2700,7 +2684,7 @@ void OnGameFrame() {
 extern "C" void CouchCoop_PrepareSpawnedActor(PlayState* play, Actor* actor) {
     int slot = gCouchCoopSpawningSlot;
     gCouchCoopSpawningSlot = -1;
-    if (slot < 1 || slot >= COOP_MAX_PLAYERS) {
+    if (slot < 1 || slot >= COOP_PLAYERS) {
         return;
     }
     // Actor_Spawn put it in the PLAYER list; move it out so GET_PLAYER stays Player 1 and the
@@ -2872,7 +2856,7 @@ extern "C" void CouchCoop_EndSkin(PlayState* play, Player* player) {
         int age = gSaveContext.linkAge != 0 ? 1 : 0;
         int index = LinkIndex(play, player);
         // Binding: Link standing still for half a second, sword away.
-        static u32 sStillFrame[COOP_MAX_PLAYERS];
+        static u32 sStillFrame[COOP_PLAYERS];
         if (index >= 0 && sStillFrame[index] != play->gameplayFrames) {
             sStillFrame[index] = play->gameplayFrames;
             bool still = player->linearVelocity == 0.0f && (player->actor.bgCheckFlags & 1) &&
