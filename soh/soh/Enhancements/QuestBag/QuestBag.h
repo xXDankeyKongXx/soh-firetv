@@ -5,7 +5,8 @@
 //
 // The Quest Bag is found in a chest in Link's house. It takes the bottom-right spot of Select Item
 // (the old child trade slot) and opens into a 3x3 bag. The trade items move into the bag, two bag
-// cells show the Gerudo's Card and Stone of Agony, and one holds the Scooter. Holding A on an item
+// cells show the Gerudo's Card and Stone of Agony, and the rest hold the Scooter and the masks the
+// Happy Mask Salesman sells. Holding A on an item
 // for 3 seconds picks it up so it can be moved anywhere on Select Item or into the bag.
 //
 // Unlike the N64 mod, the game's inventory itself is unchanged (so saves and everything that reads
@@ -16,7 +17,9 @@
 //   23    the child trade slot, or the Quest Bag once it's found
 //   24    (bag) the child trade item         25  (bag) the adult trade item
 //   26    (bag) Gerudo's Card, display only  27  (bag) Stone of Agony, display only
-//   28    (bag) the Scooter                  29-32  (bag) empty
+//   28    (bag) the Scooter                  29-31  (bag) Romani's, the Postman's, Kafei's Mask
+//   32    (bag) empty
+// The Scooter and the masks show up once owned (bought); until then their cells are empty.
 // gSaveContext.ship.dankInvOrder[position] = display slot. It's saved in the "dankMod" section.
 
 #include <z64.h>
@@ -78,9 +81,9 @@ void QuestBag_GiveItem(u8 item);
 
 // What's shown at a Select Item position (0-23) or bag cell position (24-32).
 u8 QuestBag_ItemAtPos(s32 pos);
-// Inventory slot of what's at a position, QUEST_BAG_SLOT_SCOOTER, or -1 (bag, display-only, empty).
+// Inventory slot of what's at a position, QUEST_BAG_SLOT_SCOOTER / _MASK_*, or -1 (bag, display-only, empty).
 s32 QuestBag_InvSlotAtPos(s32 pos);
-// Where an inventory slot (or QUEST_BAG_SLOT_SCOOTER) is shown: 0-23, 24-32 (in the bag), or -1.
+// Where an inventory slot (or QUEST_BAG_SLOT_SCOOTER / _MASK_*) is shown: 0-23, 24-32 (in the bag), or -1.
 s32 QuestBag_PosOfInvSlot(s32 slot);
 // The age check for a position (CHECK_AGE_REQ_SLOT for inventory slots).
 u8 QuestBag_PosAgeOk(s32 pos);

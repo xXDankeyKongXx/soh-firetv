@@ -26,6 +26,9 @@ namespace {
 #define DSLOT_GERUDOS_CARD 26
 #define DSLOT_STONE_OF_AGONY 27
 #define DSLOT_SCOOTER 28
+#define DSLOT_MASK_ROMANI 29 // the Happy Mask Salesman's masks (bag cells; empty until bought)
+#define DSLOT_MASK_POSTMAN 30
+#define DSLOT_MASK_KAFEI 31
 
 u8* Order() {
     return gSaveContext.ship.dankInvOrder;
@@ -35,7 +38,7 @@ bool HasBag() {
     return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_BAG) != 0;
 }
 
-// Inventory slot a display slot stands for (-1: none; QUEST_BAG_SLOT_SCOOTER).
+// Inventory slot a display slot stands for (-1: none; QUEST_BAG_SLOT_SCOOTER / _MASK_*).
 s32 InvSlotOfDisplay(s32 d) {
     if (d < 22) {
         return d;
@@ -52,6 +55,12 @@ s32 InvSlotOfDisplay(s32 d) {
             return bag ? SLOT_TRADE_ADULT : -1;
         case DSLOT_SCOOTER:
             return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_SCOOTER) ? QUEST_BAG_SLOT_SCOOTER : -1;
+        case DSLOT_MASK_ROMANI:
+            return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_MASK_ROMANI) ? QUEST_BAG_SLOT_MASK_ROMANI : -1;
+        case DSLOT_MASK_POSTMAN:
+            return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_MASK_POSTMAN) ? QUEST_BAG_SLOT_MASK_POSTMAN : -1;
+        case DSLOT_MASK_KAFEI:
+            return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_MASK_KAFEI) ? QUEST_BAG_SLOT_MASK_KAFEI : -1;
         default:
             return -1;
     }
@@ -69,8 +78,15 @@ u8 ItemOfDisplay(s32 d) {
         return (bag && CHECK_QUEST_ITEM(QUEST_STONE_OF_AGONY)) ? ITEM_STONE_OF_AGONY : ITEM_NONE;
     }
     s32 slot = InvSlotOfDisplay(d);
-    if (slot == QUEST_BAG_SLOT_SCOOTER) {
-        return ITEM_SCOOTER;
+    switch (slot) {
+        case QUEST_BAG_SLOT_SCOOTER:
+            return ITEM_SCOOTER;
+        case QUEST_BAG_SLOT_MASK_ROMANI:
+            return ITEM_MASK_ROMANI;
+        case QUEST_BAG_SLOT_MASK_POSTMAN:
+            return ITEM_MASK_POSTMAN;
+        case QUEST_BAG_SLOT_MASK_KAFEI:
+            return ITEM_MASK_KAFEI;
     }
     return (slot >= 0) ? gSaveContext.inventory.items[slot] : ITEM_NONE;
 }
@@ -253,7 +269,7 @@ extern "C" u8 QuestBag_PosAgeOk(s32 pos) {
     if (CVarGetInteger(CVAR_CHEAT("TimelessEquipment"), 0)) {
         return 1;
     }
-    if (slot == QUEST_BAG_SLOT_SCOOTER) {
+    if (slot >= QUEST_BAG_SLOT_MASK_ROMANI && slot <= QUEST_BAG_SLOT_SCOOTER) { // Scooter and masks: Young Link
         return LINK_IS_CHILD ? 1 : 0;
     }
     if (slot < 0) {
