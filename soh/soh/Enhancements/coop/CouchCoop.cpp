@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <string>
 #include <vector>
 #include <libultraship/bridge.h>
@@ -1167,6 +1168,141 @@ MtxF sSkinActorMtx;
 #define SKIN_CUSTOM_BASE 1000
 std::vector<std::string> sCustomIds; // SkinFor code - SKIN_CUSTOM_BASE -> id
 
+// ---- Play-as models ---------------------------------------------------------------------------
+// Young Link models from ModLoader64 "play as" mods (MM Link, Donald Duck; see soh/dank_assets/playas). They are
+// Link's own skeleton with other pieces, so Link is drawn as usual and each piece is swapped for the model's:
+// body pieces by joint, and the hands, sheath, items and masks Link's draw picks by which of Link's own display
+// lists it picked (a fist holding the Kokiri Sword becomes the model's fist holding its sword, and so on). The
+// model's face textures replace Link's eyes and mouth (segments 8 and 9) when its head uses them.
+#define SKIN_PLAYAS_BASE 2000
+
+struct PlayasDef {
+    const char* id;     // gCoop.P<n>.ChildModel
+    const char* object; // objects/<object>/gPlayas_<piece> in dank.o2r
+    bool face;          // has gPlayasEye<0-7>Tex / gPlayasMouth<0-3>Tex
+};
+const PlayasDef kPlayas[] = {
+    { "mmlink", "dank_playas_mmlink", true },
+    { "donald", "dank_playas_donald", false },
+};
+
+// Link's body joints -> the model's piece (hands and sheath go by display list, below).
+const std::pair<int, const char*> kPlayasLimbs[] = {
+    { PLAYER_LIMB_WAIST, "WAIST" },         { PLAYER_LIMB_R_THIGH, "RTHIGH" },
+    { PLAYER_LIMB_R_SHIN, "RSHIN" },        { PLAYER_LIMB_R_FOOT, "RFOOT" },
+    { PLAYER_LIMB_L_THIGH, "LTHIGH" },      { PLAYER_LIMB_L_SHIN, "LSHIN" },
+    { PLAYER_LIMB_L_FOOT, "LFOOT" },        { PLAYER_LIMB_HEAD, "HEAD" },
+    { PLAYER_LIMB_HAT, "HAT" },             { PLAYER_LIMB_COLLAR, "COLLAR" },
+    { PLAYER_LIMB_L_SHOULDER, "LSHOULDER" }, { PLAYER_LIMB_L_FOREARM, "LFOREARM" },
+    { PLAYER_LIMB_R_SHOULDER, "RSHOULDER" }, { PLAYER_LIMB_R_FOREARM, "RFOREARM" },
+    { PLAYER_LIMB_TORSO, "TORSO" },
+};
+
+// Young Link's own display lists -> the model's piece. Near and far versions both.
+const std::pair<const char*, const char*> kPlayasPieces[] = {
+    // Left hand
+    { gLinkChildLeftHandNearDL, "LHAND" },
+    { gLinkChildLeftHandFarDL, "LHAND" },
+    { gLinkChildLeftFistNearDL, "LFIST" },
+    { gLinkChildLeftFistFarDL, "LFIST" },
+    { gLinkChildLeftFistAndKokiriSwordNearDL, "LFIST_SWORD" },
+    { gLinkChildLeftFistAndKokiriSwordFarDL, "LFIST_SWORD" },
+    { gLinkChildLeftHandHoldingMasterSwordDL, "LHAND_PEDESTALSWORD" },
+    { gLinkChildLeftFistAndBoomerangNearDL, "LFIST_BOOMERANG" },
+    { gLinkChildLeftFistAndBoomerangFarDL, "LFIST_BOOMERANG" },
+    { gLinkChildLeftHandUpNearDL, "LHAND_BOTTLE" },
+    // Right hand
+    { gLinkChildRightHandNearDL, "RHAND" },
+    { gLinkChildRightHandFarDL, "RHAND" },
+    { gLinkChildRightHandClosedNearDL, "RFIST" },
+    { gLinkChildRightHandClosedFarDL, "RFIST" },
+    { gLinkChildRightFistAndDekuShieldNearDL, "RFIST_SHIELD_DEKU" },
+    { gLinkChildRightFistAndDekuShieldFarDL, "RFIST_SHIELD_DEKU" },
+    { gLinkChildRightHandHoldingSlingshotNearDL, "RFIST_SLINGSHOT" },
+    { gLinkChildRightHandHoldingSlingshotFarDL, "RFIST_SLINGSHOT" },
+    { gLinkChildRightHandHoldingFairyOcarinaNearDL, "RHAND_OCARINA_FAIRY" },
+    { gLinkChildRightHandHoldingFairyOcarinaFarDL, "RHAND_OCARINA_FAIRY" },
+    { gLinkChildRightHandAndOotNearDL, "RHAND_OCARINA_TIME" },
+    { gLinkChildRightHandHoldingOOTFarDL, "RHAND_OCARINA_TIME" },
+    // Sheath, sword and shield on the back
+    { gLinkChildSwordAndSheathNearDL, "SWORD_SHEATHED" },
+    { gLinkChildSwordAndSheathFarDL, "SWORD_SHEATHED" },
+    { gLinkChildDekuShieldSwordAndSheathNearDL, "SWORD_SHIELD_DEKU" },
+    { gLinkChildDekuShieldSwordAndSheathFarDL, "SWORD_SHIELD_DEKU" },
+    { gLinkChildHylianShieldSwordAndSheathNearDL, "SWORD_SHIELD_HYLIAN" },
+    { gLinkChildHylianShieldSwordAndSheathFarDL, "SWORD_SHIELD_HYLIAN" },
+    { gLinkChildSheathNearDL, "SWORD_SHEATH" },
+    { gLinkChildSheathFarDL, "SWORD_SHEATH" },
+    { gLinkChildDekuShieldAndSheathNearDL, "SHEATH0_DEKU" },
+    { gLinkChildDekuShieldAndSheathFarDL, "SHEATH0_DEKU" },
+    { gLinkChildHylianShieldAndSheathNearDL, "SHEATH0_HYLIAN" },
+    { gLinkChildHylianShieldAndSheathFarDL, "SHEATH0_HYLIAN" },
+    { gLinkChildDekuShieldWithMatrixDL, "SHIELD_DEKU_ODD" },
+    // Items and gear drawn on their own
+    { gLinkChildLinkDekuStickDL, "DEKU_STICK" },
+    { gLinkChildBottleDL, "BOTTLE" },
+    { gLinkChildSlingshotStringDL, "SLINGSHOT_STRING" },
+    { gLinkChildGoronBraceletDL, "GORON_BRACELET" },
+    // Masks
+    { gLinkChildKeatonMaskDL, "MASK_KEATON" },
+    { gLinkChildSkullMaskDL, "MASK_SKULL" },
+    { gLinkChildSpookyMaskDL, "MASK_SPOOKY" },
+    { gLinkChildBunnyHoodDL, "MASK_BUNNY" },
+    { gLinkChildGoronMaskDL, "MASK_GORON" },
+    { gLinkChildZoraMaskDL, "MASK_ZORA" },
+    { gLinkChildGerudoMaskDL, "MASK_GERUDO" },
+    { gLinkChildMaskOfTruthDL, "MASK_TRUTH" },
+};
+
+struct PlayasState {
+    bool resolved = false;
+    bool ok = false;
+    Gfx* limbs[PLAYER_LIMB_MAX] = {};
+    std::unordered_map<const Gfx*, Gfx*> byPointer; // Link's loaded display list -> the model's
+    std::unordered_map<std::string, Gfx*> byName;   // Link's display list path -> the model's
+};
+PlayasState sPlayasState[ARRAY_COUNT(kPlayas)];
+int sPlayasDrawing = -1; // the play-as model of the Link being drawn, -1 for none
+
+std::string PlayasPath(int i, const std::string& piece) {
+    return std::string("__OTR__objects/") + kPlayas[i].object + "/" + piece;
+}
+
+// The model's pieces, loaded on first use. Pieces it doesn't have (or that aren't in dank.o2r) stay Link's.
+PlayasState* LoadPlayas(int i) {
+    PlayasState& st = sPlayasState[i];
+    if (st.resolved) {
+        return st.ok ? &st : nullptr;
+    }
+    st.resolved = true;
+    auto piece = [&](const char* name) -> Gfx* {
+        std::string path = PlayasPath(i, std::string("gPlayas_") + name);
+        return ResourceMgr_FileExists(path.c_str()) ? ResourceMgr_LoadGfxByName(path.c_str()) : nullptr;
+    };
+    for (auto& [limb, name] : kPlayasLimbs) {
+        st.limbs[limb] = piece(name);
+        st.ok = st.ok || st.limbs[limb] != nullptr;
+    }
+    for (auto& [vanilla, name] : kPlayasPieces) {
+        Gfx* mine = piece(name);
+        if (mine == nullptr || !ResourceMgr_FileExists(vanilla)) {
+            continue;
+        }
+        st.byName[vanilla] = mine;
+        st.byPointer[ResourceMgr_LoadGfxByName(vanilla)] = mine;
+    }
+    return st.ok ? &st : nullptr;
+}
+
+int PlayasFor(const std::string& id) {
+    for (int i = 0; i < (int)ARRAY_COUNT(kPlayas); i++) {
+        if (id == kPlayas[i].id) {
+            return LoadPlayas(i) != nullptr ? i : -1;
+        }
+    }
+    return -1;
+}
+
 CustomSkin* LoadCustomSkin(const std::string& id) {
     CustomSkin& s = sCustomSkins[id];
     if (s.loaded || s.failed) {
@@ -1390,7 +1526,11 @@ int SkinFor(PlayState* play, int index) {
         return SKIN_CUSTOM_BASE + (int)(it - sCustomIds.begin());
     }
     if (LINK_IS_ADULT) {
-        return -1; // Saria, Mido and Malon are Young Link only
+        return -1; // Saria, Mido, Malon and the play-as models are Young Link only
+    }
+    int playas = PlayasFor(id);
+    if (playas >= 0) {
+        return SKIN_PLAYAS_BASE + playas;
     }
     for (int i = 0; i < (int)ARRAY_COUNT(kSkins); i++) {
         if (id == kSkins[i].id) {
@@ -2826,7 +2966,11 @@ extern "C" void CouchCoop_BeginSkin(PlayState* play, Player* player) {
     Matrix_Get(&sSkinActorMtx);
     int def = ActiveSkin(play, player);
     sHideLinkBody = true;
-    if (def >= SKIN_CUSTOM_BASE) {
+    sPlayasDrawing = -1;
+    if (def >= SKIN_PLAYAS_BASE) {
+        sHideLinkBody = false; // Link's own pieces, swapped one by one in CouchCoop_SkinLimb
+        sPlayasDrawing = def - SKIN_PLAYAS_BASE;
+    } else if (def >= SKIN_CUSTOM_BASE) {
         int age = gSaveContext.linkAge != 0 ? 1 : 0;
         CustomSkin* skin = LoadCustomSkin(sCustomIds[def - SKIN_CUSTOM_BASE]);
         sHideLinkBody = skin != nullptr && sBindReady[age] && BuildCustom(*skin, age);
@@ -2840,6 +2984,14 @@ extern "C" void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList) {
     }
     Matrix_Get(&sLinkLimbMtx[limbIndex]);
     sLinkLimbSeen[limbIndex] = true;
+    if (sPlayasDrawing >= 0) {
+        PlayasState& st = sPlayasState[sPlayasDrawing];
+        if (*dList == nullptr) {
+            return; // hidden by Link's draw
+        }
+        *dList = st.limbs[limbIndex] != nullptr ? st.limbs[limbIndex] : CouchCoop_SkinDL(*dList);
+        return;
+    }
     if (!sHideLinkBody) {
         return;
     }
@@ -2849,10 +3001,50 @@ extern "C" void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList) {
     }
 }
 
+extern "C" Gfx* CouchCoop_SkinDL(Gfx* dList) {
+    if (sPlayasDrawing < 0 || dList == nullptr) {
+        return dList;
+    }
+    PlayasState& st = sPlayasState[sPlayasDrawing];
+    if (ResourceMgr_OTRSigCheck((char*)dList)) {
+        auto it = st.byName.find((const char*)dList);
+        return it != st.byName.end() ? it->second : dList;
+    }
+    auto it = st.byPointer.find(dList);
+    return it != st.byPointer.end() ? it->second : dList;
+}
+
+extern "C" void CouchCoop_SkinFace(PlayState* play, s32 eyeIndex, s32 mouthIndex) {
+    if (sPlayasDrawing < 0 || !kPlayas[sPlayasDrawing].face) {
+        return;
+    }
+    // Static per model and index: the segment keeps the pointer until the frame is drawn.
+    static std::string sEyes[ARRAY_COUNT(kPlayas)][8];
+    static std::string sMouths[ARRAY_COUNT(kPlayas)][4];
+    int i = sPlayasDrawing;
+    eyeIndex = CLAMP(eyeIndex, 0, 7);
+    mouthIndex = CLAMP(mouthIndex, 0, 3);
+    std::string& eye = sEyes[i][eyeIndex];
+    std::string& mouth = sMouths[i][mouthIndex];
+    if (eye.empty()) {
+        eye = PlayasPath(i, "gPlayasEye" + std::to_string(eyeIndex) + "Tex");
+    }
+    if (mouth.empty()) {
+        mouth = PlayasPath(i, "gPlayasMouth" + std::to_string(mouthIndex) + "Tex");
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)eye.c_str());
+    gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)mouth.c_str());
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 extern "C" void CouchCoop_EndSkin(PlayState* play, Player* player) {
     sSkinCapturing = false;
+    sPlayasDrawing = -1;
     int def = ActiveSkin(play, player);
-    if (def >= SKIN_CUSTOM_BASE) {
+    if (def >= SKIN_PLAYAS_BASE) {
+        return; // drawn with Link
+    } else if (def >= SKIN_CUSTOM_BASE) {
         int age = gSaveContext.linkAge != 0 ? 1 : 0;
         int index = LinkIndex(play, player);
         // Binding: Link standing still for half a second, sword away.

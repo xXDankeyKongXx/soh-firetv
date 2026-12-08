@@ -86,6 +86,12 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   the player when one of them is picked (`gCoop.P<n>.Saria.Hair` etc., 0xRRGGBB or -1). The parts are found by
   their textures in the character's display lists, and the game's grayscale tint (the one Link's hair color uses)
   turns them the chosen color. Malon has none.
+  Young Link can also be **MM Link** or **Donald Duck** (`mmlink` / `donald`), from two ModLoader64 play-as mods
+  (`soh/dank_assets/playas/`, packed into dank.o2r). These are Link's own skeleton with other pieces, so Link is
+  drawn as usual with every piece swapped for the model's: body pieces by joint, and hands, sheath, items and masks by
+  which of Link's display lists the game picked. They hold and wear their own Kokiri Sword, shields, slingshot,
+  boomerang, ocarinas, bottle, Deku Stick, Goron Bracelet and masks; MM Link has his own eyes and mouth too. The
+  Majora's Mask masks (Romani's, Postman's, Kafei's) stay the same models on everyone.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
 - **Imported characters:** **Co-op → Import character from Download…** turns a model .zip in the TV's Download

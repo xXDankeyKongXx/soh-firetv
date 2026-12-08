@@ -87,6 +87,10 @@ u8 CouchCoop_HasSkin(PlayState* play, Player* player);
 void CouchCoop_BeginSkin(PlayState* play, Player* player);
 void CouchCoop_SkinLimb(s32 limbIndex, Gfx** dList);
 void CouchCoop_EndSkin(PlayState* play, Player* player);
+// Play-as models (MM Link, Donald Duck): while one is drawn, Link's own display list (a path or a loaded one) ->
+// the model's piece, unchanged otherwise; and the model's eyes and mouth in segments 8 and 9.
+Gfx* CouchCoop_SkinDL(Gfx* dList);
+void CouchCoop_SkinFace(PlayState* play, s32 eyeIndex, s32 mouthIndex);
 
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into

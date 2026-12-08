@@ -12622,7 +12622,7 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
         if (this->currentMask >= PLAYER_MASK_ROMANI) {
             DankMask_DrawWorn(play, this->currentMask);
         } else if (this->currentMask != PLAYER_MASK_BUNNY || !CVarGetInteger(CVAR_ENHANCEMENT("HideBunnyHood"), 0)) {
-            gSPDisplayList(POLY_OPA_DISP++, sMaskDlists[this->currentMask - 1]);
+            gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL(sMaskDlists[this->currentMask - 1]));
         }
 
         if (CVarGetInteger(CVAR_GENERAL("FixIceTrapWithBunnyHood"), 1))

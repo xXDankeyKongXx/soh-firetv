@@ -356,9 +356,10 @@ public class LauncherActivity extends Activity {
             col.addView(text("Peach (Mario Party model ripped by Alec Pike) comes with the app and can be "
                     + "picked for Young or Adult Link.", 14, MUTED, false));
             col.addView(text("Young Link can play as Saria, Mido or Malon: they move with all of Young Link's "
-                    + "animations and use and show his sword, shield and items. Installed Link model mods are listed "
-                    + "too, marked \"coming soon\": picking one is saved, and they'll show in a later update.",
-                    14, MUTED, false));
+                    + "animations and use and show his sword, shield and items. MM Link and Donald Duck (play-as "
+                    + "model mods) bring their own hands, swords, shields, items and masks. Installed Link model "
+                    + "mods are listed too, marked \"coming soon\": picking one is saved, and they'll show in a "
+                    + "later update.", 14, MUTED, false));
 
             col.addView(text("Player 2: A jump/roll/lift · B sword · R shield · Z target · C/D-pad their own "
                     + "items · Start = their item menu (and Warp to P1). Out of hearts = down: tap A next to them "
@@ -422,9 +423,11 @@ public class LauncherActivity extends Activity {
                 SohConfig.getCVarInt(coopKey(p, "Hair"), DEFAULT_HAIR[p]), coopKey(p, "Hair"), null), cardParams());
 
         // Character models, chosen separately for Young Link and Adult Link. Young Link can be Saria,
-        // Mido or Malon (characters already in the game); installed Link model mods are listed too.
+        // Mido or Malon (characters already in the game), or MM Link or Donald Duck (play-as models in
+        // dank.o2r); installed Link model mods are listed too.
         section.addView(modelRow(p, "Young Link", "ChildModel",
-                new String[] { "saria", "mido", "malon" }, new String[] { "Saria", "Mido", "Malon" }, false),
+                new String[] { "saria", "mido", "malon", "mmlink", "donald" },
+                new String[] { "Saria", "Mido", "Malon", "MM Link", "Donald Duck" }, false),
                 cardParams());
         // The chosen character's own colors (Saria and Mido).
         String child = SohConfig.getCVarString(coopKey(p, "ChildModel"), "");

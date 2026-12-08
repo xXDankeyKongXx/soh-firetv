@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds dank.o2r: the Quest Bag and Scooter icons and pause-menu names (from the dank-oot-mod
 art) as libultraship texture resources, so the game can use them by path like any other texture, plus the
-Majora's Mask salesman and masks converted by mm/extract_mm.sh.
+Majora's Mask salesman and masks converted by mm/extract_mm.sh, and the play-as Young Link models (MM Link,
+Donald Duck) converted by playas/convert.sh.
 
     python3 soh/dank_assets/make_dank_o2r.py Android/app/src/main/assets/dank.o2r
 """
@@ -63,6 +64,11 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in sorted((MM / 'objects').rglob('*')):
         if f.is_file():
             z.write(f, f.relative_to(MM).as_posix())
+    # ...and the play-as Young Link models converted by playas/convert.sh
+    PLAYAS = HERE / 'playas' / 'out'
+    for f in sorted((PLAYAS / 'objects').rglob('*')):
+        if f.is_file():
+            z.write(f, f.relative_to(PLAYAS).as_posix())
     # ...and the salesman's voice clips, plain 16-bit mono .wav (read by SalesmanVoice.cpp, not a resource)
     for f in sorted((MM / 'audio').glob('*.wav')):
         z.write(f, f'audio/dank_mod/{f.name}')
