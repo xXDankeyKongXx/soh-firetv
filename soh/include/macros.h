@@ -78,7 +78,10 @@
 #define CHECK_OWNED_EQUIP_ALT(equip, value) (gBitFlags[(value) + (equip) * 4] & gSaveContext.inventory.equipment)
 
 #define SWORD_EQUIP_TO_PLAYER(swordEquip) (swordEquip)
-#define SHIELD_EQUIP_TO_PLAYER(shieldEquip) (shieldEquip)
+// dank: the Hero's Shield (equip value 4) is a Deku Shield to Player's tables, and Young Link's only
+#define SHIELD_EQUIP_TO_PLAYER(shieldEquip)                                      \
+    ((shieldEquip) == EQUIP_VALUE_SHIELD_HERO ? (LINK_IS_CHILD ? PLAYER_SHIELD_DEKU : PLAYER_SHIELD_NONE) \
+                                              : (shieldEquip))
 #define TUNIC_EQUIP_TO_PLAYER(tunicEquip) ((tunicEquip) - 1)
 #define BOOTS_EQUIP_TO_PLAYER(bootsEquip) ((bootsEquip) - 1)
 

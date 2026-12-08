@@ -1891,6 +1891,10 @@ u8 Item_Give(PlayState* play, u8 item) {
         QuestBag_GiveItem(item);
         return ITEM_NONE;
     }
+    if (item == ITEM_SHIELD_HERO) { // dank-oot-mod: shield inventory index 3, equip value 4
+        gSaveContext.inventory.equipment |= OWNED_EQUIP_FLAG(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HERO);
+        return ITEM_NONE;
+    }
 
     lusprintf(__FILE__, __LINE__, 2, "Item Give - item: %#x", item);
     static s16 sAmmoRefillCounts[] = { 5, 10, 20, 30, 5, 10, 30, 0, 5, 20, 1, 5, 20, 50, 200, 10 };
@@ -2483,7 +2487,7 @@ u8 Item_CheckObtainability(u8 item) {
     s16 slot;
     s32 temp;
 
-    if (IS_DANK_ITEM(item)) { // dank-oot-mod
+    if (IS_DANK_ITEM(item) || (item == ITEM_SHIELD_HERO)) { // dank-oot-mod
         return ITEM_NONE;
     }
     slot = SLOT(item);

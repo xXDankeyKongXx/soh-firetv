@@ -25,4 +25,10 @@ static const char gPostmansMaskItemNameENGTex[] = dgPostmansMaskItemNameENGTex;
 #define dgKafeisMaskItemNameENGTex "__OTR__textures/dank_mod/gKafeisMaskItemNameENGTex"
 static const char gKafeisMaskItemNameENGTex[] = dgKafeisMaskItemNameENGTex;
 
+// Majora's Mask Hero's Shield: menu icon and name
+#define dgHerosShieldIconTex "__OTR__textures/dank_mod/gHerosShieldIconTex"
+static const char gHerosShieldIconTex[] = dgHerosShieldIconTex;
+#define dgHerosShieldItemNameENGTex "__OTR__textures/dank_mod/gHerosShieldItemNameENGTex"
+static const char gHerosShieldItemNameENGTex[] = dgHerosShieldItemNameENGTex;
+
 #endif

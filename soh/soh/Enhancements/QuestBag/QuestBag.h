@@ -59,11 +59,16 @@
 #define TEXT_MASK_POSTMAN_GET 0x7F1A
 #define TEXT_MASK_KAFEI_GET 0x7F1B
 #define TEXT_DANK_FIRST TEXT_QUEST_BAG_GET
-#define TEXT_DANK_LAST TEXT_MASK_KAFEI_GET
+// The Hero's Shield in the Castle Town Bazaar (in place of the Recovery Heart)
+#define TEXT_HEROS_SHIELD_GET 0x7F1C
+#define TEXT_HEROS_SHIELD_SHOP_DESC 0x7F1D
+#define TEXT_HEROS_SHIELD_SHOP_BUY 0x7F1E
+#define TEXT_DANK_LAST TEXT_HEROS_SHIELD_SHOP_BUY
 #define SCOOTER_SHOP_PRICE 99
 #define MASK_ROMANI_PRICE 99
 #define MASK_POSTMAN_PRICE 50
 #define MASK_KAFEI_PRICE 50
+#define HEROS_SHIELD_PRICE 150
 
 #ifdef __cplusplus
 extern "C" {
@@ -76,6 +81,8 @@ u8 QuestBag_HasMask(u8 item);
 // src/code/dank_scooter.c
 struct PlayState;
 void DankScooter_DrawModel(struct PlayState* play, float scale);
+// src/code/z_player_lib.c: the Hero's Shield's get-item model (the matrix is already set up)
+void HerosShield_DrawGetItem(struct PlayState* play);
 // Item_Give for the dank-oot-mod items (IS_DANK_ITEM).
 void QuestBag_GiveItem(u8 item);
 

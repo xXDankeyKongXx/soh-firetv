@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Converts the Majora's Mask assets the mod uses (Happy Mask Salesman, Romani's / Postman's / Kafei's Masks, their
-# menu icons and names) into soh/dank_assets/mm/out/, then rebuilds Android/app/src/main/assets/dank.o2r.
+# Converts the Majora's Mask assets the mod uses (Happy Mask Salesman, Romani's / Postman's / Kafei's Masks, the
+# Hero's Shield, their menu icons and names) into soh/dank_assets/mm/out/, then rebuilds Android/app/src/main/assets/dank.o2r.
 # See README.md. Needs: git, cmake, ninja, python3, and the Majora's Mask N64 US ROM.
 #
 #   soh/dank_assets/mm/extract_mm.sh /path/to/mm.us.z64 [work dir, default ~/mm-extract]
@@ -13,6 +13,8 @@ REPO=$(cd "$HERE/../../.." && pwd)
 MM_SHA1=d6133ace5afaa0882cf214cf88daba39e266c078
 MM_COMMIT=c632c7afa7c1501e44cff42e5f45f8ef14d40b69 # zeldaret/mm
 OBJECTS="object_osn object_mask_romerny object_mask_posthat object_mask_kerfay"
+# Objects whose Majora's Mask names Ocarina of Time uses for its own: converted from renamed copies.
+RENAMED="object_mm_link_child=object_link_child object_mm_gi_shield_2=object_gi_shield_2"
 
 echo "$MM_SHA1  $ROM" | sha1sum -c --quiet || { echo "not the Majora's Mask N64 US ROM" >&2; exit 1; }
 mkdir -p "$WORK"
@@ -57,6 +59,14 @@ for f in $OBJECTS; do
     (cd "$RUN" && "$WORK/build-zapd/ZAPD/ZAPD.out" e -i "$HERE/xml/objects/$f.xml" -b "$BASEROM" \
         -o out -osf out -gsf 1 -se OTR > "zapd_$f.log")
 done
+mkdir -p "$RUN/renamed"
+for pair in $RENAMED; do
+    f=${pair%%=*}
+    cp "$BASEROM/${pair#*=}" "$RUN/renamed/$f"
+    (cd "$RUN" && "$WORK/build-zapd/ZAPD/ZAPD.out" e -i "$HERE/xml/objects/$f.xml" -b renamed \
+        -o out -osf out -gsf 1 -se OTR > "zapd_$f.log")
+    if grep -q error "$RUN/zapd_$f.log"; then cat "$RUN/zapd_$f.log" >&2; exit 1; fi
+done
 rm -rf "$HERE/out/objects" && mkdir -p "$HERE/out/objects"
 cp -r "$RUN/Extract/objects/." "$HERE/out/objects/"
 
@@ -84,4 +94,7 @@ python3 "$REPO/soh/dank_assets/check_dank_o2r.py" "$REPO/Android/app/src/main/as
     objects/object_mask_romerny/object_mask_romerny_DL_0007A0 objects/object_mask_posthat/object_mask_posthat_DL_000290 \
     objects/object_mask_kerfay/gKafeisMaskDL textures/dank_mod/gRomaniMaskIconTex textures/dank_mod/gPostmansMaskIconTex \
     textures/dank_mod/gKafeisMaskIconTex textures/dank_mod/gRomaniMaskItemNameENGTex \
+    objects/object_mm_link_child/gLinkHumanHerosShieldDL objects/object_mm_link_child/gLinkHumanHerosShieldWithMtxDL \
+    objects/object_mm_gi_shield_2/gGiHerosShieldDL objects/object_mm_gi_shield_2/gGiHerosShieldEmblemDL \
+    textures/dank_mod/gHerosShieldIconTex textures/dank_mod/gHerosShieldItemNameENGTex \
     textures/dank_mod/gPostmansMaskItemNameENGTex textures/dank_mod/gKafeisMaskItemNameENGTex

@@ -1,4 +1,5 @@
 #include "global.h"
+#include <string.h>
 #include "soh/Enhancements/MaskSalesman/MaskSalesman.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
@@ -527,6 +528,81 @@ s32 Player_InCsMode(PlayState* play) {
  */
 s32 Player_CheckHostileLockOn(Player* this) {
     return (this->stateFlags1 & PLAYER_STATE1_HOSTILE_LOCK_ON);
+}
+
+// dank: Majora's Mask's Hero's Shield. Young Link wears it as a Deku Shield (same poses and tables), but it is
+// metal and drawn with MM's model: the Deku Shield display lists are swapped for these composites.
+#define dgHerosShieldDL "__OTR__objects/object_mm_link_child/gLinkHumanHerosShieldDL"
+#define dgHerosShieldWithMtxDL "__OTR__objects/object_mm_link_child/gLinkHumanHerosShieldWithMtxDL"
+
+s32 Player_HasHerosShield(void) {
+    return LINK_IS_CHILD && (CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD) == EQUIP_VALUE_SHIELD_HERO);
+}
+
+// The shield's own matrix multiplies without a push, so it is always drawn last.
+static Gfx sHerosShieldRightFistNearDL[] = { gsSPDisplayListOTRFilePath(gLinkChildRightHandClosedNearDL),
+                                             gsSPDisplayListOTRFilePath(dgHerosShieldDL), gsSPEndDisplayList() };
+static Gfx sHerosShieldRightFistFarDL[] = { gsSPDisplayListOTRFilePath(gLinkChildRightHandClosedFarDL),
+                                            gsSPDisplayListOTRFilePath(dgHerosShieldDL), gsSPEndDisplayList() };
+static Gfx sHerosShieldSwordAndSheathNearDL[] = { gsSPDisplayListOTRFilePath(gLinkChildSwordAndSheathNearDL),
+                                                  gsSPDisplayListOTRFilePath(dgHerosShieldWithMtxDL),
+                                                  gsSPEndDisplayList() };
+static Gfx sHerosShieldSwordAndSheathFarDL[] = { gsSPDisplayListOTRFilePath(gLinkChildSwordAndSheathFarDL),
+                                                 gsSPDisplayListOTRFilePath(dgHerosShieldWithMtxDL),
+                                                 gsSPEndDisplayList() };
+static Gfx sHerosShieldAndSheathNearDL[] = { gsSPDisplayListOTRFilePath(gLinkChildSheathNearDL),
+                                             gsSPDisplayListOTRFilePath(dgHerosShieldWithMtxDL), gsSPEndDisplayList() };
+static Gfx sHerosShieldAndSheathFarDL[] = { gsSPDisplayListOTRFilePath(gLinkChildSheathFarDL),
+                                            gsSPDisplayListOTRFilePath(dgHerosShieldWithMtxDL), gsSPEndDisplayList() };
+static Gfx sHerosShieldWithMatrixDL[] = { gsSPDisplayListOTRFilePath(dgHerosShieldWithMtxDL), gsSPEndDisplayList() };
+
+// The Hero's Shield stand-in for one of Player's display lists, or NULL to keep it.
+static Gfx* Player_HerosShieldSwap(const char* name) {
+    static const struct {
+        const char* deku;
+        Gfx* hero;
+    } sSwaps[] = {
+        { gLinkChildRightFistAndDekuShieldNearDL, sHerosShieldRightFistNearDL },
+        { gLinkChildRightFistAndDekuShieldFarDL, sHerosShieldRightFistFarDL },
+        { gLinkChildDekuShieldSwordAndSheathNearDL, sHerosShieldSwordAndSheathNearDL },
+        { gLinkChildDekuShieldSwordAndSheathFarDL, sHerosShieldSwordAndSheathFarDL },
+        { gLinkChildDekuShieldAndSheathNearDL, sHerosShieldAndSheathNearDL },
+        { gLinkChildDekuShieldAndSheathFarDL, sHerosShieldAndSheathFarDL },
+        { gLinkChildDekuShieldWithMatrixDL, sHerosShieldWithMatrixDL },
+    };
+
+    if ((name == NULL) || !Player_HasHerosShield()) {
+        return NULL;
+    }
+    for (s32 i = 0; i < ARRAY_COUNT(sSwaps); i++) {
+        if (strcmp(name, sSwaps[i].deku) == 0) {
+            return sSwaps[i].hero;
+        }
+    }
+    return NULL;
+}
+
+// The Hero's Shield's get-item model (over Link's head and on the Bazaar shelf), drawn as Majora's Mask does:
+// the emblem opaque, the shield translucent.
+void HerosShield_DrawGetItem(PlayState* play) {
+    OPEN_DISPS(play->state.gfxCtx);
+
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD);
+    gSPDisplayList(POLY_OPA_DISP++, "__OTR__objects/object_mm_gi_shield_2/gGiHerosShieldEmblemDL");
+
+    Gfx_SetupDL_25Xlu(play->state.gfxCtx);
+    gSPMatrix(POLY_XLU_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD);
+    gSPDisplayList(POLY_XLU_DISP++, "__OTR__objects/object_mm_gi_shield_2/gGiHerosShieldDL");
+
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// Loads one of Player's display lists by name, as the Hero's Shield when it stands in for a Deku Shield.
+static Gfx* Player_LoadEquipDL(const char* name) {
+    Gfx* hero = Player_HerosShieldSwap(name);
+
+    return (hero != NULL) ? hero : ResourceMgr_LoadGfxByName(name);
 }
 
 s32 Player_IsChildWithHylianShield(Player* this) {
@@ -1543,7 +1619,7 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
                 sRightHandType = PLAYER_MODELTYPE_RH_CLOSED;
             }
 
-            *dList = ResourceMgr_LoadGfxByName(dLists[sDListsLodOffset]);
+            *dList = Player_LoadEquipDL(dLists[sDListsLodOffset]);
         } else if (limbIndex == PLAYER_LIMB_SHEATH) {
             Gfx** dLists = this->sheathDLists;
 
@@ -1567,7 +1643,7 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
             }
 
             if (dLists[sDListsLodOffset] != NULL) {
-                *dList = ResourceMgr_LoadGfxByName(dLists[sDListsLodOffset]);
+                *dList = Player_LoadEquipDL(dLists[sDListsLodOffset]);
             } else {
                 *dList = NULL;
             }
@@ -1680,6 +1756,9 @@ void Player_UpdateShieldCollider(PlayState* play, Player* this, ColliderQuad* co
         Vec3f quadDest[4];
 
         this->shieldQuad.base.colType = shieldColTypes[this->currentShield];
+        if (Player_HasHerosShield()) {
+            this->shieldQuad.base.colType = COLTYPE_METAL; // dank: the Hero's Shield is metal
+        }
 
         Matrix_MultVec3f(&quadSrc[0], &quadDest[0]);
         Matrix_MultVec3f(&quadSrc[1], &quadDest[1]);
@@ -2251,6 +2330,9 @@ s32 Player_OverrideLimbDrawPause(PlayState* play, s32 limbIndex, Gfx** dList, Ve
 
     dLists = &sPlayerDListGroups[type][gSaveContext.linkAge];
     *dList = dLists[dListOffset];
+    if (Player_HerosShieldSwap((const char*)*dList) != NULL) {
+        *dList = Player_HerosShieldSwap((const char*)*dList);
+    }
 
     return 0;
 }

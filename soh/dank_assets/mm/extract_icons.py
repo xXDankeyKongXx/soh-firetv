@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pause-menu icons and names for the three Majora's Mask masks, from Majora's Mask's own archives.
+"""Pause-menu icons and names for the three Majora's Mask masks and the Hero's Shield, from Majora's Mask's own archives.
 
     python3 extract_icons.py <mm extracted baserom dir> <out dir>
 
@@ -16,11 +16,13 @@ ICONS = {  # name -> offset in icon_item_static_yar.unarchive
     'gRomaniMaskIconTex': 0x3C000,
     'gPostmansMaskIconTex': 0x3E000,
     'gKafeisMaskIconTex': 0x37000,
+    'gHerosShieldIconTex': 0x51000,
 }
 NAMES = {  # offset in item_name_static.unarchive
     'Romani': 0xF000,
     'PostmansHat': 0xF800,
     'Kafei': 0xDC00,
+    'HerosShield': 0x14400,
 }
 W, H = 128, 16
 
@@ -79,6 +81,7 @@ def main(src, dst):
     hat = ia4(names, NAMES['PostmansHat'])
     romani.save(dst / 'gRomaniMaskItemNameENGTex.ia4.png')
     kafei.save(dst / 'gKafeisMaskItemNameENGTex.ia4.png')
+    ia4(names, NAMES['HerosShield']).save(dst / 'gHerosShieldItemNameENGTex.ia4.png')
     # Words: "Postman's" "Hat" and "Kafei's" "Mask".
     hat_w, kafei_w = glyph_columns(hat), glyph_columns(kafei)
     if len(hat_w) != 2 or len(kafei_w) != 2:

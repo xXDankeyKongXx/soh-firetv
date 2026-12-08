@@ -678,6 +678,15 @@ void EnRr_Death(EnRr* this, PlayState* play) {
             case 2:
                 Item_DropCollectible(play, &dropPos, ITEM00_SHIELD_HYLIAN);
                 break;
+            case EQUIP_VALUE_SHIELD_HERO:
+                // dank: no pickup exists for the Hero's Shield, so the Like Like hands it straight back
+                gSaveContext.inventory.equipment |= OWNED_EQUIP_FLAG(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HERO);
+                if (CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD) == EQUIP_VALUE_SHIELD_NONE) {
+                    Inventory_ChangeEquipment(EQUIP_TYPE_SHIELD, EQUIP_VALUE_SHIELD_HERO);
+                    Player_SetEquipmentData(play, GET_PLAYER(play));
+                }
+                Sfx_PlaySfxCentered(NA_SE_SY_GET_ITEM);
+                break;
         }
         switch (this->eatenTunic) {
             case 2:

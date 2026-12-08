@@ -1,0 +1,17 @@
+<Root>
+    <!-- The Hero's Shield from Majora's Mask's object_link_child (human Link), renamed so it doesn't mix with
+         Ocarina of Time's Young Link object: the shield alone (in his right hand's space), and on his back with
+         its placing matrix (in his sheath's space). -->
+    <File Name="object_mm_link_child" Game="MM" Segment="6">
+        <DList Name="gLinkHumanHerosShieldDL" Offset="0x17458" />
+        <Mtx Name="gLinkHumanHerosShieldMtx" Offset="0x1DB88" />
+        <DList Name="gLinkHumanHerosShieldWithMtxDL" Offset="0x1DBC8" />
+        <Texture Name="gLinkHumanHerosShieldFrontTLUT" OutName="hylian_shield_front_tlut" Format="rgba16" Width="16" Height="16" Offset="0x18C40" />
+        <Texture Name="gLinkHumanHerosShieldBackTLUT" OutName="hylian_shield_back_tlut" Format="rgba16" Width="16" Height="16" Offset="0x18E40" />
+        <Texture Name="gLinkHumanShieldHandleTLUT" OutName="shield_handle_tlut" Format="rgba16" Width="16" Height="16" Offset="0x19040" />
+        <Texture Name="gLinkHumanHerosShieldFrontUpperTex" OutName="hylian_shield_front_upper" Format="ci8" Width="64" Height="32" Offset="0x19280" TlutOffset="0x18C40" />
+        <Texture Name="gLinkHumanHerosShieldFrontLowerTex" OutName="hylian_shield_front_lower" Format="ci8" Width="64" Height="32" Offset="0x1B480" TlutOffset="0x18C40" />
+        <Texture Name="gLinkHumanHerosShieldBackTex" OutName="hylian_shield_back" Format="ci8" Width="16" Height="32" Offset="0x1BC80" TlutOffset="0x18E40" />
+        <Texture Name="gLinkHumanShieldHandleTex" OutName="shield_handle" Format="ci8" Width="8" Height="16" Offset="0x1BE80" TlutOffset="0x19040" />
+    </File>
+</Root>

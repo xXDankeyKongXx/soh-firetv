@@ -27,6 +27,33 @@ static Vtx sStrengthAButtonVtx[] = {
 
 static s16 sEquipTimer = 0;
 
+// dank-oot-mod: how far each row (sword, shield, tunic, boots) is scrolled; see equip_rows.h
+s8 gEquipRowScroll[4] = { 0 };
+
+// The item an equip value of a row stands for.
+static u16 KaleidoEquip_Item(s32 row, s32 value) {
+    if ((row == EQUIP_TYPE_SHIELD) && (value == EQUIP_VALUE_SHIELD_HERO)) {
+        return ITEM_SHIELD_HERO;
+    }
+    return ITEM_SWORD_KOKIRI + (row * 3) + value - 1;
+}
+
+// Scrolls the cursor's row one step (dir -1 or 1) when it can; returns whether it did.
+static s32 KaleidoEquip_Scroll(PauseContext* pauseCtx, s32 dir) {
+    s32 row = pauseCtx->cursorY[PAUSE_EQUIP];
+    s32 scroll = EquipRows_ClampScroll(gSaveContext.inventory.equipment, row, gEquipRowScroll[row]);
+    s32 next = EquipRows_ClampScroll(gSaveContext.inventory.equipment, row, scroll + dir);
+
+    gEquipRowScroll[row] = next;
+    if (next == scroll) {
+        return false;
+    }
+    pauseCtx->nameDisplayTimer = 0;
+    Audio_PlaySoundGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                           &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+    return true;
+}
+
 extern int gPauseLinkFrameBuffer;
 
 void KaleidoScope_DrawEquipmentImage(PlayState* play, void* source, u32 width, u32 height) {
@@ -125,6 +152,50 @@ void KaleidoScope_DrawAButton(PlayState* play, Vtx* vtx, int16_t xTranslate, int
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// dank-oot-mod: little arrows beside a row that scrolls, on the side(s) it can scroll to
+static Vtx sScrollArrowVtx[] = {
+    VTX(-5, 5, 0, 0 << 5, 0 << 5, 0xFF, 0xFF, 0xFF, 0xFF),
+    VTX(5, 5, 0, 32 << 5, 0 << 5, 0xFF, 0xFF, 0xFF, 0xFF),
+    VTX(-5, -5, 0, 0 << 5, 32 << 5, 0xFF, 0xFF, 0xFF, 0xFF),
+    VTX(5, -5, 0, 32 << 5, 32 << 5, 0xFF, 0xFF, 0xFF, 0xFF),
+};
+
+static void KaleidoEquip_DrawScrollArrows(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    u16 owned = gSaveContext.inventory.equipment;
+
+    OPEN_DISPS(play->state.gfxCtx);
+    for (s32 row = 0; row < 4; row++) {
+        s32 max = EquipRows_MaxScroll(owned, row);
+        s32 scroll = EquipRows_ClampScroll(owned, row, gEquipRowScroll[row]);
+
+        for (s32 side = 0; side < 2; side++) {
+            if ((max <= 0) || ((side == 0) ? (scroll == 0) : (scroll == max))) {
+                continue;
+            }
+            // left of column 1 or right of column 3, halfway down the row
+            Vtx* slot = &pauseCtx->equipVtx[16 * row + 4 * ((side == 0) ? 1 : 3)];
+            s16 x = (side == 0) ? (slot[0].v.ob[0] - 5) : (slot[1].v.ob[0] + 5);
+            s16 y = (slot[0].v.ob[1] + slot[2].v.ob[1]) / 2;
+
+            Matrix_Push();
+            Matrix_Translate(x, y, 0, MTXMODE_APPLY);
+            gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+            gDPPipeSync(POLY_OPA_DISP++);
+            gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            gSPVertex(POLY_OPA_DISP++, sScrollArrowVtx, 4, 0);
+            gDPLoadTextureBlock(POLY_OPA_DISP++, (side == 0) ? gEmptyCLeftArrowTex : gEmptyCRightArrowTex,
+                                G_IM_FMT_IA, G_IM_SIZ_8b, 32, 32, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                                G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+            gSP1Quadrangle(POLY_OPA_DISP++, 0, 2, 3, 1, 0);
+            Matrix_Pop();
+            gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        }
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 void KaleidoScope_DrawPlayerWork(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
     Vec3f pos;
@@ -195,7 +266,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
     gDPSetEnvColor(POLY_OPA_DISP++, ZREG(43), ZREG(44), ZREG(45), 0);
 
     for (i = 0, j = 64; i < 4; i++, j += 4) {
-        if (CUR_EQUIP_VALUE(i) != 0) {
+        if (EQUIP_ROW_COLUMN(i, CUR_EQUIP_VALUE(i)) != 0) { // dank-oot-mod: not when scrolled out of view
             gDPPipeSync(POLY_OPA_DISP++);
             gSPVertex(POLY_OPA_DISP++, &pauseCtx->equipVtx[j], 4, 0);
 
@@ -222,7 +293,9 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
             cursorMoveResult = 0;
             while (cursorMoveResult == 0) {
                 if ((pauseCtx->stickRelX < -30) || (dpad && CHECK_BTN_ALL(input->press.button, BTN_DLEFT))) {
-                    if (pauseCtx->cursorX[PAUSE_EQUIP] != 0) {
+                    if ((pauseCtx->cursorX[PAUSE_EQUIP] == 1) && KaleidoEquip_Scroll(pauseCtx, -1)) {
+                        cursorMoveResult = 2; // dank-oot-mod: the row scrolled under the cursor
+                    } else if (pauseCtx->cursorX[PAUSE_EQUIP] != 0) {
                         pauseCtx->cursorX[PAUSE_EQUIP] -= 1;
                         pauseCtx->cursorPoint[PAUSE_EQUIP] -= 1;
 
@@ -236,8 +309,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                                     cursorMoveResult = 1;
                                 }
                             }
-                        } else if ((gBitFlags[pauseCtx->cursorPoint[PAUSE_EQUIP] - 1] &
-                                    gSaveContext.inventory.equipment) ||
+                        } else if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]) ||
                                    pauseAnyCursor) {
                             cursorMoveResult = 2;
                         }
@@ -264,7 +336,9 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                         }
                     }
                 } else if ((pauseCtx->stickRelX > 30) || (dpad && CHECK_BTN_ALL(input->press.button, BTN_DRIGHT))) {
-                    if (pauseCtx->cursorX[PAUSE_EQUIP] < 3) {
+                    if ((pauseCtx->cursorX[PAUSE_EQUIP] == 3) && KaleidoEquip_Scroll(pauseCtx, 1)) {
+                        cursorMoveResult = 2; // dank-oot-mod: the row scrolled under the cursor
+                    } else if (pauseCtx->cursorX[PAUSE_EQUIP] < 3) {
                         pauseCtx->cursorX[PAUSE_EQUIP] += 1;
                         pauseCtx->cursorPoint[PAUSE_EQUIP] += 1;
 
@@ -272,8 +346,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                             if (CUR_UPG_VALUE(pauseCtx->cursorY[PAUSE_EQUIP]) != 0) {
                                 cursorMoveResult = 1;
                             }
-                        } else if ((gBitFlags[pauseCtx->cursorPoint[PAUSE_EQUIP] - 1] &
-                                    gSaveContext.inventory.equipment) ||
+                        } else if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]) ||
                                    pauseAnyCursor) {
                             cursorMoveResult = 2;
                         }
@@ -324,8 +397,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                             } else if (CUR_UPG_VALUE(pauseCtx->cursorY[PAUSE_EQUIP]) != 0) {
                                 cursorMoveResult = 1;
                             }
-                        } else if ((gBitFlags[pauseCtx->cursorPoint[PAUSE_EQUIP] - 1] &
-                                    gSaveContext.inventory.equipment) ||
+                        } else if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]) ||
                                    pauseAnyCursor) {
                             cursorMoveResult = 2;
                         }
@@ -343,8 +415,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                             if (CUR_UPG_VALUE(pauseCtx->cursorY[PAUSE_EQUIP]) != 0) {
                                 cursorMoveResult = 1;
                             }
-                        } else if ((gBitFlags[pauseCtx->cursorPoint[PAUSE_EQUIP] - 1] &
-                                    gSaveContext.inventory.equipment) ||
+                        } else if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]) ||
                                    pauseAnyCursor) {
                             cursorMoveResult = 2;
                         }
@@ -381,7 +452,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                             pauseCtx->cursorY[PAUSE_EQUIP] = cursorY;
                             break;
                         }
-                    } else if (gBitFlags[cursorPoint - 1] & gSaveContext.inventory.equipment) {
+                    } else if (EQUIP_ROW_OWNED(cursorY, cursorX)) {
                         pauseCtx->cursorPoint[PAUSE_EQUIP] = cursorPoint;
                         pauseCtx->cursorX[PAUSE_EQUIP] = cursorX;
                         pauseCtx->cursorY[PAUSE_EQUIP] = cursorY;
@@ -422,7 +493,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                             pauseCtx->cursorY[PAUSE_EQUIP] = cursorY;
                             break;
                         }
-                    } else if (gBitFlags[cursorPoint - 1] & gSaveContext.inventory.equipment) {
+                    } else if (EQUIP_ROW_OWNED(cursorY, cursorX)) {
                         pauseCtx->cursorPoint[PAUSE_EQUIP] = cursorPoint;
                         pauseCtx->cursorX[PAUSE_EQUIP] = cursorX;
                         pauseCtx->cursorY[PAUSE_EQUIP] = cursorY;
@@ -470,6 +541,11 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
             }
         } else {
             cursorItem = ITEM_SWORD_KOKIRI + sEquipmentItemOffsets[pauseCtx->cursorPoint[PAUSE_EQUIP]];
+            if (EQUIP_ROW_VALUE(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]) != 0) {
+                cursorItem = KaleidoEquip_Item(pauseCtx->cursorY[PAUSE_EQUIP],
+                                               EQUIP_ROW_VALUE(pauseCtx->cursorY[PAUSE_EQUIP],
+                                                               pauseCtx->cursorX[PAUSE_EQUIP]));
+            }
             osSyncPrintf("ccc=%d\n", cursorItem);
 
             if (pauseCtx->cursorSpecialPos == 0) {
@@ -492,7 +568,8 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
 
         osSyncPrintf("kscope->select_name[Display_Equipment] = %d\n", pauseCtx->cursorItem[PAUSE_EQUIP]);
 
-        if (!(CHECK_AGE_REQ_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]))) {
+        if (!(CHECK_AGE_REQ_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP],
+                                  EQUIP_ROW_VALUE(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP])))) {
             pauseCtx->nameColorSet = 1;
         }
 
@@ -542,7 +619,8 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
             (pauseCtx->unk_1E4 == 0) && CHECK_BTN_ANY(input->press.button, buttonsToCheck) &&
             (pauseCtx->cursorX[PAUSE_EQUIP] != 0)) {
 
-            if (CHECK_AGE_REQ_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP])) {
+            if (CHECK_AGE_REQ_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP],
+                                    EQUIP_ROW_VALUE(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]))) {
                 if (CHECK_BTN_ALL(input->press.button, BTN_A)) {
 
                     // #Region SoH [Enhancements]
@@ -586,7 +664,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                         // If we're on the "shields" section of the equipment screen AND we're on a currently-equipped
                         // shield
                         if (pauseCtx->cursorY[PAUSE_EQUIP] == 1 &&
-                            pauseCtx->cursorX[PAUSE_EQUIP] == CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD)) {
+                            EQUIP_ROW_VALUE(1, pauseCtx->cursorX[PAUSE_EQUIP]) == CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD)) {
                             Inventory_ChangeEquipment(EQUIP_TYPE_SHIELD, EQUIP_VALUE_SHIELD_NONE); // Unequip it
                             goto RESUME_EQUIPMENT; // Skip to here so we don't re-equip it
                         }
@@ -594,7 +672,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                         // If we're on the "tunics" section of the equipment screen AND we're on a currently-equipped
                         // tunic
                         if (pauseCtx->cursorY[PAUSE_EQUIP] == 2 &&
-                            pauseCtx->cursorX[PAUSE_EQUIP] == CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC)) {
+                            EQUIP_ROW_VALUE(2, pauseCtx->cursorX[PAUSE_EQUIP]) == CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC)) {
                             Inventory_ChangeEquipment(
                                 EQUIP_TYPE_TUNIC, EQUIP_VALUE_TUNIC_KOKIRI); // "Unequip" it (by equipping Kokiri Tunic)
                             goto RESUME_EQUIPMENT;                           // Skip to here so we don't re-equip it
@@ -602,15 +680,17 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
 
                         // If we're on the "boots" section of the equipment screen AND we're on currently-equipped boots
                         if (pauseCtx->cursorY[PAUSE_EQUIP] == 3 &&
-                            pauseCtx->cursorX[PAUSE_EQUIP] == CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS)) {
+                            EQUIP_ROW_VALUE(3, pauseCtx->cursorX[PAUSE_EQUIP]) == CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS)) {
                             Inventory_ChangeEquipment(
                                 EQUIP_TYPE_BOOTS, EQUIP_VALUE_BOOTS_KOKIRI); // "Unequip" it (by equipping Kokiri Boots)
                             goto RESUME_EQUIPMENT;                           // Skip to here so we don't re-equip it
                         }
                     }
 
-                    if (CHECK_OWNED_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP] - 1)) {
-                        Inventory_ChangeEquipment(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP]);
+                    if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP])) {
+                        Inventory_ChangeEquipment(pauseCtx->cursorY[PAUSE_EQUIP],
+                                                  EQUIP_ROW_VALUE(pauseCtx->cursorY[PAUSE_EQUIP],
+                                                                  pauseCtx->cursorX[PAUSE_EQUIP]));
                     } else {
                         goto EQUIP_FAIL;
                     }
@@ -643,7 +723,7 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                 } else if (CVarGetInteger(CVAR_ENHANCEMENT("AssignableTunicsAndBoots"), 0) != 0) {
                     // Only allow assigning tunic and boots to c-buttons
                     if (pauseCtx->cursorY[PAUSE_EQUIP] > 1) {
-                        if (CHECK_OWNED_EQUIP(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP] - 1)) {
+                        if (EQUIP_ROW_OWNED(pauseCtx->cursorY[PAUSE_EQUIP], pauseCtx->cursorX[PAUSE_EQUIP])) {
                             u16 slot = 0;
                             switch (cursorItem) {
                                 case ITEM_TUNIC_KOKIRI:
@@ -720,8 +800,8 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
 
         for (k = 0, temp = rowStart + 1, bit = rowStart, j = point; k < 3; k++, bit++, j += 4, temp++) {
 
-            if ((gBitFlags[bit] & gSaveContext.inventory.equipment) && (pauseCtx->cursorSpecialPos == 0)) {
-                if (CHECK_AGE_REQ_EQUIP(i, k + 1)) {
+            if (EQUIP_ROW_OWNED(i, k + 1) && (pauseCtx->cursorSpecialPos == 0)) {
+                if (CHECK_AGE_REQ_EQUIP(i, EQUIP_ROW_VALUE(i, k + 1))) {
                     if (temp == cursorSlot) {
                         pauseCtx->equipVtx[j].v.ob[0] = pauseCtx->equipVtx[j + 2].v.ob[0] =
                             pauseCtx->equipVtx[j].v.ob[0] - 2;
@@ -811,6 +891,9 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
         for (k = 0, bit = rowStart, point = 4; k < 3; k++, point += 4, temp++, bit++) {
 
             int itemId = ITEM_SWORD_KOKIRI + temp;
+            if (EQUIP_ROW_VALUE(i, k + 1) != 0) { // dank-oot-mod: the row's item in this column
+                itemId = KaleidoEquip_Item(i, EQUIP_ROW_VALUE(i, k + 1));
+            }
             bool age_restricted = !CHECK_AGE_REQ_ITEM(itemId);
             if (age_restricted) {
                 gDPSetGrayscaleColor(POLY_OPA_DISP++, 109, 109, 109, 255);
@@ -820,12 +903,14 @@ void KaleidoScope_DrawEquipment(PlayState* play) {
                 KaleidoScope_DrawQuadTextureRGBA32(play->state.gfxCtx, gItemIconSwordBiggoronTex, 32, 32, point);
             } else if ((i == 0) && (k == 2) && (gBitFlags[bit + 1] & gSaveContext.inventory.equipment)) {
                 KaleidoScope_DrawQuadTextureRGBA32(play->state.gfxCtx, gItemIconBrokenGiantsKnifeTex, 32, 32, point);
-            } else if (gBitFlags[bit] & gSaveContext.inventory.equipment) {
+            } else if (EQUIP_ROW_OWNED(i, k + 1)) {
                 KaleidoScope_DrawQuadTextureRGBA32(play->state.gfxCtx, gItemIcons[itemId], 32, 32, point);
             }
             gSPGrayscale(POLY_OPA_DISP++, false);
         }
     }
+
+    KaleidoEquip_DrawScrollArrows(play);
 
     // Render A button indicator when hovered over strength
     if ((pauseCtx->cursorX[PAUSE_EQUIP] == 0) && (pauseCtx->cursorY[PAUSE_EQUIP] == 2) &&

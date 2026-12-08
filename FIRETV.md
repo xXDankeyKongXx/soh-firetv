@@ -162,6 +162,18 @@ between Kokiri Forest and Hyrule Field. He isn't there for Adult Link.
 - Where he stands, how the masks sit on Link's head and which laugh plays when are worked out without being seen on
   a TV yet: play-test notes welcome.
 
+## Hero's Shield (from Majora's Mask)
+
+The Castle Town Bazaar sells Majora's Mask's **Hero's Shield** for 150 Rupees, once, where the Recovery Heart was.
+
+- Young Link only. It works like MM's: a metal shield, held and blocked with like the Deku Shield (it bounces Deku Nuts
+  and Octorok rocks back), but fire doesn't burn it. A Like Like still swallows it and gives it back when killed.
+- Drawn with MM's own model, in Link's hand and on his back, and as the get-item model on the shelf and over his head.
+- Equipment Subscreen: it takes the Mirror Shield's slot while Link doesn't have that. A row with more than three
+  items (all four shields) scrolls left and right: move past its first or third item, and little arrows show which
+  way there's more.
+- Assets: `soh/dank_assets/mm` (object_mm_link_child, object_mm_gi_shield_2, its icon and name), in dank.o2r.
+
 ## Voice (Alexa)
 
 Fire TV doesn't let apps add their own Alexa phrases. It does send Alexa's media commands to the app on screen,

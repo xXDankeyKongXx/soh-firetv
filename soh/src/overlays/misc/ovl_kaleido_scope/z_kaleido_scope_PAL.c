@@ -969,30 +969,34 @@ u8 gSlotAgeReqs[] = {
     AGE_REQ_CHILD, // SLOT_TRADE_CHILD
 };
 
-u8 gEquipAgeReqs[][4] = {
+u8 gEquipAgeReqs[][5] = { // dank-oot-mod: [5], the shield row's Hero's Shield
     {
         AGE_REQ_ADULT, // 0 UPG_QUIVER
         AGE_REQ_CHILD, // EQUIP_TYPE_SWORD EQUIP_VALUE_SWORD_KOKIRI
         AGE_REQ_ADULT, // EQUIP_TYPE_SWORD EQUIP_VALUE_SWORD_MASTER
-        AGE_REQ_ADULT  // EQUIP_TYPE_SWORD EQUIP_VALUE_SWORD_BIGGORON
+        AGE_REQ_ADULT, // EQUIP_TYPE_SWORD EQUIP_VALUE_SWORD_BIGGORON
+        AGE_REQ_NONE,
     },
     {
         AGE_REQ_NONE,  // 0 UPG_BOMB_BAG
         AGE_REQ_CHILD, // EQUIP_TYPE_SHIELD EQUIP_VALUE_SHIELD_DEKU
         AGE_REQ_NONE,  // EQUIP_TYPE_SHIELD EQUIP_VALUE_SHIELD_HYLIAN
-        AGE_REQ_ADULT  // EQUIP_TYPE_SHIELD EQUIP_VALUE_SHIELD_MIRROR
+        AGE_REQ_ADULT, // EQUIP_TYPE_SHIELD EQUIP_VALUE_SHIELD_MIRROR
+        AGE_REQ_CHILD, // EQUIP_TYPE_SHIELD EQUIP_VALUE_SHIELD_HERO
     },
     {
         AGE_REQ_ADULT, // 0 UPG_STRENGTH
         AGE_REQ_NONE,  // EQUIP_TYPE_TUNIC EQUIP_VALUE_TUNIC_KOKIRI
         AGE_REQ_ADULT, // EQUIP_TYPE_TUNIC EQUIP_VALUE_TUNIC_GORON
-        AGE_REQ_ADULT  // EQUIP_TYPE_TUNIC EQUIP_VALUE_TUNIC_ZORA
+        AGE_REQ_ADULT, // EQUIP_TYPE_TUNIC EQUIP_VALUE_TUNIC_ZORA
+        AGE_REQ_NONE,
     },
     {
         AGE_REQ_NONE,  // 0 UPG_SCALE
         AGE_REQ_NONE,  // EQUIP_TYPE_BOOTS EQUIP_VALUE_BOOTS_KOKIRI
         AGE_REQ_ADULT, // EQUIP_TYPE_BOOTS EQUIP_VALUE_BOOTS_IRON
-        AGE_REQ_ADULT  // EQUIP_TYPE_BOOTS EQUIP_VALUE_BOOTS_HOVER
+        AGE_REQ_ADULT, // EQUIP_TYPE_BOOTS EQUIP_VALUE_BOOTS_HOVER
+        AGE_REQ_NONE,
     },
 
 };
@@ -1090,6 +1094,7 @@ u8 gItemAgeReqs[] = {
     [ITEM_MASK_ROMANI] = AGE_REQ_CHILD,
     [ITEM_MASK_POSTMAN] = AGE_REQ_CHILD,
     [ITEM_MASK_KAFEI] = AGE_REQ_CHILD,
+    [ITEM_SHIELD_HERO] = AGE_REQ_CHILD,
 };
 
 u8 gAreaGsFlags[] = {
@@ -2517,6 +2522,8 @@ void KaleidoScope_UpdateNamePanel(PlayState* play) {
                     textureName = gPostmansMaskItemNameENGTex;
                 } else if (pauseCtx->namedItem == ITEM_MASK_KAFEI) {
                     textureName = gKafeisMaskItemNameENGTex;
+                } else if (pauseCtx->namedItem == ITEM_SHIELD_HERO) {
+                    textureName = gHerosShieldItemNameENGTex;
                 }
                 memcpy(pauseCtx->nameSegment, textureName, strlen(textureName) + 1);
             }
@@ -3312,8 +3319,9 @@ void KaleidoScope_InitVertices(PlayState* play, GraphicsContext* gfxCtx) {
     }
 
     for (phi_t3 = 0; phi_t3 < 4; phi_t3++, phi_t4 += 4) {
-        if (CUR_EQUIP_VALUE(phi_t3) != 0) {
-            phi_t2 = (CUR_EQUIP_VALUE(phi_t3) + D_8082B134[phi_t3] - 1) * 4;
+        // dank-oot-mod: the outline goes on the column showing the equipped item (rows can scroll)
+        if (EQUIP_ROW_COLUMN(phi_t3, CUR_EQUIP_VALUE(phi_t3)) != 0) {
+            phi_t2 = (EQUIP_ROW_COLUMN(phi_t3, CUR_EQUIP_VALUE(phi_t3)) + D_8082B134[phi_t3] - 1) * 4;
 
             pauseCtx->equipVtx[phi_t4 + 0].v.ob[0] = pauseCtx->equipVtx[phi_t4 + 2].v.ob[0] =
                 pauseCtx->equipVtx[phi_t2].v.ob[0] - 2;

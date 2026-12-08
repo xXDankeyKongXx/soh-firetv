@@ -21,7 +21,8 @@ typedef enum {
 typedef enum {
     /* 0 */ EQUIP_INV_SHIELD_DEKU,
     /* 1 */ EQUIP_INV_SHIELD_HYLIAN,
-    /* 2 */ EQUIP_INV_SHIELD_MIRROR
+    /* 2 */ EQUIP_INV_SHIELD_MIRROR,
+    /* 3 */ EQUIP_INV_SHIELD_HERO // dank: Majora's Mask Hero's Shield (Young Link)
 } EquipInvShield;
 
 typedef enum {
@@ -53,6 +54,9 @@ typedef enum {
     /* 3 */ EQUIP_VALUE_SHIELD_MIRROR,
     /* 4 */ EQUIP_VALUE_SHIELD_MAX
 } EquipValueShield;
+
+// dank: the Hero's Shield is equip value 4, past the vanilla shields (Player draws it as a metal Deku Shield)
+#define EQUIP_VALUE_SHIELD_HERO EQUIP_VALUE_SHIELD_MAX
 
 typedef enum {
     /* 0 */ EQUIP_VALUE_TUNIC_NONE,
@@ -311,6 +315,7 @@ typedef enum {
     /* 0x9E */ ITEM_MASK_ROMANI,  // dank-oot-mod: Majora's Mask masks from the salesman on the Kokiri Forest bridge
     /* 0x9F */ ITEM_MASK_POSTMAN, //   (Quest Bag items, Young Link only)
     /* 0xA0 */ ITEM_MASK_KAFEI,
+    /* 0xA1 */ ITEM_SHIELD_HERO, // dank-oot-mod: Majora's Mask Hero's Shield, from the Castle Town Bazaar
     /* 0xFC */ ITEM_LAST_USED = 0xFC,
     /* 0xFE */ ITEM_NONE_FE = 0xFE,
     /* 0xFF */ ITEM_NONE = 0xFF
@@ -471,6 +476,7 @@ typedef enum {
 #define GI_MASK_ROMANI 0x80
 #define GI_MASK_POSTMAN 0x81
 #define GI_MASK_KAFEI 0x82
+#define GI_HEROS_SHIELD 0x83
 
 // dank-oot-mod items: not regular inventory items (no inventory slot; shown through the Quest Bag)
 #define IS_DANK_ITEM(item) ((item) >= ITEM_QUEST_BAG && (item) <= ITEM_MASK_KAFEI)

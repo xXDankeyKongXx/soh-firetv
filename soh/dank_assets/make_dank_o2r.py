@@ -51,9 +51,10 @@ FILES = {
 
 # Majora's Mask assets (see mm/README.md): the menu icons and names, made by mm/extract_icons.py
 MM = HERE / 'mm' / 'out'
-for tex in ('gRomaniMaskIconTex', 'gPostmansMaskIconTex', 'gKafeisMaskIconTex'):
+for tex in ('gRomaniMaskIconTex', 'gPostmansMaskIconTex', 'gKafeisMaskIconTex', 'gHerosShieldIconTex'):
     FILES[f'textures/dank_mod/{tex}'] = lambda t=tex: rgba32(MM / 'textures' / f'{t}.png')
-for tex in ('gRomaniMaskItemNameENGTex', 'gPostmansMaskItemNameENGTex', 'gKafeisMaskItemNameENGTex'):
+for tex in ('gRomaniMaskItemNameENGTex', 'gPostmansMaskItemNameENGTex', 'gKafeisMaskItemNameENGTex',
+            'gHerosShieldItemNameENGTex'):
     FILES[f'textures/dank_mod/{tex}'] = lambda t=tex: ia4(MM / 'textures' / f'{t}.ia4.png')
 
 out = Path(sys.argv[1])

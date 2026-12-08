@@ -52,6 +52,7 @@ s32 EnGirlA_CanBuy_Poe(PlayState* play, EnGirlA* this);
 s32 EnGirlA_CanBuy_Fairy(PlayState* play, EnGirlA* this);
 s32 EnGirlA_CanBuy_Randomizer(PlayState* play, EnGirlA* this);
 s32 EnGirlA_CanBuy_Scooter(PlayState* play, EnGirlA* this);
+s32 EnGirlA_CanBuy_HerosShield(PlayState* play, EnGirlA* this);
 
 void EnGirlA_ItemGive_DekuNuts(PlayState* play, EnGirlA* this);
 void EnGirlA_ItemGive_Arrows(PlayState* play, EnGirlA* this);
@@ -144,6 +145,7 @@ static char* sShopItemDescriptions[] = {
     "赤クスリ      ", // "Red medicine"
     "Random Item  ",  // "Random Item"
     "Scooter      ",  // dank-oot-mod
+    "Hero's Shield",  // dank-oot-mod
 };
 
 static s16 sMaskShopItems[8] = {
@@ -325,6 +327,10 @@ static ShopItemEntry shopItemEntries[] = {
        by EnGirlA_Draw) */
     { OBJECT_GI_ARROW, GID_ARROWS_SMALL, func_8002EBCC, SCOOTER_SHOP_PRICE, 1, TEXT_SCOOTER_SHOP_DESC,
       TEXT_SCOOTER_SHOP_BUY, GI_SCOOTER, EnGirlA_CanBuy_Scooter, NULL, EnGirlA_BuyEvent_Scooter },
+    /* SI_HEROS_SHIELD (dank-oot-mod; the Recovery Heart's object is loaded in the Bazaar, the model is drawn by
+       EnGirlA_Draw) */
+    { OBJECT_GI_HEART, GID_HEART, func_8002EBCC, HEROS_SHIELD_PRICE, 1, TEXT_HEROS_SHIELD_SHOP_DESC,
+      TEXT_HEROS_SHIELD_SHOP_BUY, GI_HEROS_SHIELD, EnGirlA_CanBuy_HerosShield, NULL, EnGirlA_BuyEvent_Scooter },
 };
 
 // Defines the Hylian Shield discount amount
@@ -1102,6 +1108,17 @@ s32 EnGirlA_CanBuy_Scooter(PlayState* play, EnGirlA* this) {
     return CANBUY_RESULT_SUCCESS_FANFARE;
 }
 
+// dank-oot-mod Hero's Shield: one of a kind
+s32 EnGirlA_CanBuy_HerosShield(PlayState* play, EnGirlA* this) {
+    if (CHECK_OWNED_EQUIP_ALT(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HERO)) {
+        return CANBUY_RESULT_CANT_GET_NOW;
+    }
+    if (gSaveContext.rupees < this->basePrice) {
+        return CANBUY_RESULT_NEED_RUPEES;
+    }
+    return CANBUY_RESULT_SUCCESS_FANFARE;
+}
+
 void EnGirlA_BuyEvent_Scooter(PlayState* play, EnGirlA* this) {
     Rupees_ChangeBy(-this->basePrice);
 }
@@ -1481,6 +1498,11 @@ void EnGirlA_Draw(Actor* thisx, PlayState* play) {
         // about as tall as the other shelf items, centered like them (the model's 285 units high)
         Matrix_Translate(0.0f, -31.0f, 0.0f, MTXMODE_APPLY);
         DankScooter_DrawModel(play, 0.22f);
+        return;
+    }
+
+    if (this->actor.params == SI_HEROS_SHIELD) {
+        HerosShield_DrawGetItem(play);
         return;
     }
 

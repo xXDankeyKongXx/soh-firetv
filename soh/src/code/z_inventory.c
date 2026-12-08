@@ -180,6 +180,7 @@ void* gItemIcons[] = {
     gRomaniMaskIconTex,  // ITEM_MASK_ROMANI
     gPostmansMaskIconTex, // ITEM_MASK_POSTMAN
     gKafeisMaskIconTex,  // ITEM_MASK_KAFEI
+    gHerosShieldIconTex, // ITEM_SHIELD_HERO
 };
 
 // Used to map item IDs to inventory slots

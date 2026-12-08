@@ -7,7 +7,7 @@
 extern u8 gAmmoItems[];
 extern s16 D_8082AAEC[];
 extern s16 D_8082AB2C[];
-extern u8 gEquipAgeReqs[][4];
+extern u8 gEquipAgeReqs[][5];
 extern u8 gSlotAgeReqs[];
 extern u8 gItemAgeReqs[];
 extern u8 gAreaGsFlags[];
@@ -19,6 +19,17 @@ extern u8 gAreaGsFlags[];
 #define AGE_REQ_ADULT LINK_AGE_ADULT
 #define AGE_REQ_CHILD LINK_AGE_CHILD
 #define AGE_REQ_NONE 9
+
+// dank-oot-mod: rows of the Equipment Subscreen with more than three items scroll (equip_rows.h).
+// gEquipRowScroll is each row's scroll; the macros give a row's item column x (1..3) as an equip value and back.
+#include "equip_rows.h"
+extern s8 gEquipRowScroll[4];
+#define EQUIP_ROW_VALUE(row, x) \
+    EquipRows_ValueAt(gSaveContext.inventory.equipment, (row), gEquipRowScroll[row], (x))
+#define EQUIP_ROW_COLUMN(row, value) \
+    EquipRows_ColumnOf(gSaveContext.inventory.equipment, (row), gEquipRowScroll[row], (value))
+#define EQUIP_ROW_OWNED(row, x) \
+    ((EQUIP_ROW_VALUE(row, x) != 0) && CHECK_OWNED_EQUIP((row), EQUIP_ROW_VALUE(row, x) - 1))
 
 #define CHECK_AGE_REQ_EQUIP(i, j) (CVarGetInteger(CVAR_CHEAT("TimelessEquipment"), 0) || (gEquipAgeReqs[i][j] == AGE_REQ_NONE) || (gEquipAgeReqs[i][j] == ((void)0, gSaveContext.linkAge)))
 #define CHECK_AGE_REQ_SLOT(slotIndex) (CVarGetInteger(CVAR_CHEAT("TimelessEquipment"), 0) || (gSlotAgeReqs[slotIndex] == AGE_REQ_NONE) || gSlotAgeReqs[slotIndex] == ((void)0, gSaveContext.linkAge))

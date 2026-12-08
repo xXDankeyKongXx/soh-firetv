@@ -438,6 +438,11 @@ void EnOssan_SpawnItemsOnShelves(EnOssan* this, PlayState* play, ShopItem* shopI
             if ((this->actor.params == OSSAN_TYPE_KOKIRI) && (shopItems->shopItemIndex == SI_ARROWS_10)) {
                 itemParams = QuestBag_HasScooter() ? SI_SOLD_OUT : SI_SCOOTER;
             }
+            // dank-oot-mod: the Castle Town Bazaar sells the Hero's Shield where the Recovery Heart was, once
+            if ((this->actor.params == OSSAN_TYPE_BAZAAR) && (shopItems->shopItemIndex == SI_RECOVERY_HEART)) {
+                itemParams = CHECK_OWNED_EQUIP_ALT(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HERO) ? SI_SOLD_OUT
+                                                                                             : SI_HEROS_SHIELD;
+            }
             if (IS_RANDO && Randomizer_GetSettingValue(RSK_SHOPSANITY) != RO_SHOPSANITY_OFF) {
                 ShopItemIdentity shopItemIdentity = Randomizer_IdentifyShopItem(play->sceneNum, i + 1);
                 if (shopItemIdentity.randomizerCheck != RC_UNKNOWN_CHECK) {

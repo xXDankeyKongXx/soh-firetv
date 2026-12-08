@@ -124,6 +124,10 @@ bool sRegistered = false;
 
 extern "C" void DankScooter_DrawGetItem(PlayState* play, GetItemEntry* entry);
 
+static void HerosShield_DrawGetItemEntry(PlayState* play, GetItemEntry* entry) {
+    HerosShield_DrawGetItem(play);
+}
+
 void RegisterItemsAndMessages() {
     if (sRegistered) {
         return;
@@ -158,6 +162,23 @@ void RegisterItemsAndMessages() {
     const char* buy = "\x08%rScooter%w  %r99 Rupees%w\x09\x1B%gBuy&Don't buy%w\x09";
     CustomMessageManager::Instance->CreateMessage(customMessageTableID, TEXT_SCOOTER_SHOP_BUY,
                                                   CustomMessage(buy, buy, buy));
+
+    // The Hero's Shield (Majora's Mask): one of a kind, from the Castle Town Bazaar
+    GetItemEntry hero =
+        GET_ITEM(ITEM_SHIELD_HERO, OBJECT_GI_SHIELD_2, GID_SHIELD_HYLIAN, TEXT_HEROS_SHIELD_GET, 0x80, CHEST_ANIM_LONG,
+                 ITEM_CATEGORY_MAJOR, MOD_NONE, GI_HEROS_SHIELD);
+    hero.drawFunc = HerosShield_DrawGetItemEntry;
+    ItemTableManager::Instance->AddItemEntry(MOD_NONE, GI_HEROS_SHIELD, hero);
+    const char* heroGot = "You got the %rHero's Shield%w!&A metal shield that won't burn.&Only Young Link can use it.";
+    CustomMessageManager::Instance->CreateGetItemMessage(customMessageTableID, (GetItemID)TEXT_HEROS_SHIELD_GET,
+                                                         ITEM_SHIELD_HERO, CustomMessage(heroGot, heroGot, heroGot));
+    const char* heroDesc =
+        "\x08%rHero's Shield  150 Rupees%w&A sturdy metal shield. It won't&burn! Only one in stock.\x0A";
+    CustomMessageManager::Instance->CreateMessage(customMessageTableID, TEXT_HEROS_SHIELD_SHOP_DESC,
+                                                  CustomMessage(heroDesc, heroDesc, heroDesc));
+    const char* heroBuy = "\x08%rHero's Shield%w  %r150 Rupees%w\x09\x1B%gBuy&Don't buy%w\x09";
+    CustomMessageManager::Instance->CreateMessage(customMessageTableID, TEXT_HEROS_SHIELD_SHOP_BUY,
+                                                  CustomMessage(heroBuy, heroBuy, heroBuy));
 }
 
 // ---- Save data ----------------------------------------------------------------------------------

@@ -89,7 +89,8 @@ typedef enum {
     /* 0x31 */ SI_RED_POTION_R50,
     /* 0x32 */ SI_RANDOMIZED_ITEM,
     /* 0x33 */ SI_SCOOTER, // dank-oot-mod: Kokiri Shop, in place of the 10 arrows; sold once
-    /* 0x34 */ SI_MAX
+    /* 0x34 */ SI_HEROS_SHIELD, // dank-oot-mod: Castle Town Bazaar, in place of the Recovery Heart
+    /* 0x35 */ SI_MAX
 } EnGirlAShopItem;
 
 typedef enum {
