@@ -30,17 +30,37 @@
 
 #define QUEST_BAG_FLAG_HAS_BAG (1 << 0)
 #define QUEST_BAG_FLAG_HAS_SCOOTER (1 << 1)
+#define QUEST_BAG_FLAG_MET_SALESMAN (1 << 2)   // talked to the Happy Mask Salesman in his Castle Town shop
+#define QUEST_BAG_FLAG_BRIDGE_TALKED (1 << 3)  // had the first talk with him on the Kokiri Forest bridge
+#define QUEST_BAG_FLAG_HAS_MASK_ROMANI (1 << 4)
+#define QUEST_BAG_FLAG_HAS_MASK_POSTMAN (1 << 5)
+#define QUEST_BAG_FLAG_HAS_MASK_KAFEI (1 << 6)
 
-// The Scooter has no inventory slot; this stands for it in C-button slot bookkeeping.
+// The Scooter and the masks have no inventory slot; these stand for them in C-button slot bookkeeping.
+#define QUEST_BAG_SLOT_MASK_ROMANI 0x7C
+#define QUEST_BAG_SLOT_MASK_POSTMAN 0x7D
+#define QUEST_BAG_SLOT_MASK_KAFEI 0x7E
 #define QUEST_BAG_SLOT_SCOOTER 0x7F
 
 #define TEXT_QUEST_BAG_GET 0x7F10
 #define TEXT_SCOOTER_GET 0x7F11
 #define TEXT_SCOOTER_SHOP_DESC 0x7F12 // Kokiri Shop: cursor on the Scooter
 #define TEXT_SCOOTER_SHOP_BUY 0x7F13  // Kokiri Shop: Buy / Don't buy
+// The Happy Mask Salesman on the Kokiri Forest bridge (soh/Enhancements/MaskSalesman)
+#define TEXT_SALESMAN_FIRST 0x7F14    // first talk, then the mask list
+#define TEXT_SALESMAN_GREET 0x7F15    // later talks: Yes / No
+#define TEXT_SALESMAN_BYE 0x7F16      // after No
+#define TEXT_SALESMAN_LIST 0x7F17     // three choices, one per mask
+#define TEXT_SALESMAN_SOLD_OUT 0x7F18 // picked a mask already bought
+#define TEXT_MASK_ROMANI_GET 0x7F19
+#define TEXT_MASK_POSTMAN_GET 0x7F1A
+#define TEXT_MASK_KAFEI_GET 0x7F1B
 #define TEXT_DANK_FIRST TEXT_QUEST_BAG_GET
-#define TEXT_DANK_LAST TEXT_SCOOTER_SHOP_BUY
+#define TEXT_DANK_LAST TEXT_MASK_KAFEI_GET
 #define SCOOTER_SHOP_PRICE 99
+#define MASK_ROMANI_PRICE 99
+#define MASK_POSTMAN_PRICE 50
+#define MASK_KAFEI_PRICE 50
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,10 +68,12 @@ extern "C" {
 
 u8 QuestBag_HasBag(void);
 u8 QuestBag_HasScooter(void);
+// Whether Link has bought ITEM_MASK_ROMANI / ITEM_MASK_POSTMAN / ITEM_MASK_KAFEI.
+u8 QuestBag_HasMask(u8 item);
 // src/code/dank_scooter.c
 struct PlayState;
 void DankScooter_DrawModel(struct PlayState* play, float scale);
-// Item_Give for ITEM_QUEST_BAG / ITEM_SCOOTER.
+// Item_Give for the dank-oot-mod items (IS_DANK_ITEM).
 void QuestBag_GiveItem(u8 item);
 
 // What's shown at a Select Item position (0-23) or bag cell position (24-32).

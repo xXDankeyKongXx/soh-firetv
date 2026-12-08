@@ -308,6 +308,9 @@ typedef enum {
     /* 0x9B */ ITEM_NUT_UPGRADE_40,
     /* 0x9C */ ITEM_QUEST_BAG, // dank-oot-mod: the Quest Bag (bottom-right of Select Item, opens a 3x3 bag)
     /* 0x9D */ ITEM_SCOOTER,   // dank-oot-mod: Young Link's kick scooter
+    /* 0x9E */ ITEM_MASK_ROMANI,  // dank-oot-mod: Majora's Mask masks from the salesman on the Kokiri Forest bridge
+    /* 0x9F */ ITEM_MASK_POSTMAN, //   (Quest Bag items, Young Link only)
+    /* 0xA0 */ ITEM_MASK_KAFEI,
     /* 0xFC */ ITEM_LAST_USED = 0xFC,
     /* 0xFE */ ITEM_NONE_FE = 0xFE,
     /* 0xFF */ ITEM_NONE = 0xFF
@@ -465,6 +468,13 @@ typedef enum {
 // dank-oot-mod: get-item entries in the vanilla table's unused ids (they fit a chest's 7-bit field)
 #define GI_QUEST_BAG 0x7E
 #define GI_SCOOTER 0x7F
+#define GI_MASK_ROMANI 0x80
+#define GI_MASK_POSTMAN 0x81
+#define GI_MASK_KAFEI 0x82
+
+// dank-oot-mod items: not regular inventory items (no inventory slot; shown through the Quest Bag)
+#define IS_DANK_ITEM(item) ((item) >= ITEM_QUEST_BAG && (item) <= ITEM_MASK_KAFEI)
+#define IS_DANK_MASK(item) ((item) >= ITEM_MASK_ROMANI && (item) <= ITEM_MASK_KAFEI)
 
 
 typedef enum {

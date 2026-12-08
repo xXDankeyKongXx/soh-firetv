@@ -1,6 +1,7 @@
 #include "mods.h"
 #include "soh/Enhancements/coop/CouchCoop.h"
 #include "soh/Enhancements/QuestBag/QuestBag.h"
+#include "soh/Enhancements/MaskSalesman/MaskSalesman.h"
 #include <libultraship/bridge.h>
 #include "game-interactor/GameInteractor.h"
 #include "tts/tts.h"
@@ -1095,6 +1096,7 @@ void InitMods() {
     NameTag_RegisterHooks();
     CouchCoop_RegisterHooks();
     QuestBag_RegisterHooks();
+    MaskSalesman_RegisterHooks();
     RegisterFloorSwitchesHook();
     RegisterPatchHandHandler();
     RegisterHurtContainerModeHandler();

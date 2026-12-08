@@ -168,7 +168,7 @@ void* gItemIcons[] = {
     gOcarinaBtnIconCLeftTex,
     gOcarinaBtnIconCRightTex,
     gOcarinaBtnIconATex,
-    // dank-oot-mod: no icons for 0x82-0x9B (not inventory items), then the Quest Bag and Scooter
+    // dank-oot-mod: no icons for 0x82-0x9B (not inventory items), then the Quest Bag, Scooter and masks
     gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
     gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
     gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex, gItemIconSoldOutTex,
@@ -177,6 +177,9 @@ void* gItemIcons[] = {
     gItemIconSoldOutTex, // 0x82..0x9B
     gQuestBagIconTex,    // ITEM_QUEST_BAG
     gScooterIconTex,     // ITEM_SCOOTER
+    gRomaniMaskIconTex,  // ITEM_MASK_ROMANI
+    gPostmansMaskIconTex, // ITEM_MASK_POSTMAN
+    gKafeisMaskIconTex,  // ITEM_MASK_KAFEI
 };
 
 // Used to map item IDs to inventory slots

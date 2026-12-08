@@ -83,6 +83,7 @@ Sail* Sail::Instance;
 
 #include "Enhancements/mods.h"
 #include "Enhancements/QuestBag/QuestBag.h"
+#include "Enhancements/MaskSalesman/MaskSalesman.h"
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "Enhancements/randomizer/draw.h"
 #include <libultraship/libultraship.h>
@@ -2510,6 +2511,9 @@ extern "C" int CustomMessage_RetrieveIfExists(PlayState* play) {
     }
     if (textId >= TEXT_DANK_FIRST && textId <= TEXT_DANK_LAST) { // dank-oot-mod items
         messageEntry = CustomMessageManager::Instance->RetrieveMessage(customMessageTableID, textId, MF_FORMATTED);
+        if (textId == TEXT_SALESMAN_LIST) {
+            MaskSalesman_FillList(messageEntry);
+        }
     }
     if (textId == TEXT_FISHERMAN_LEAVE && CVarGetInteger(CVAR_ENHANCEMENT("QuitFishingAtDoor"), 0)) {
         messageEntry =

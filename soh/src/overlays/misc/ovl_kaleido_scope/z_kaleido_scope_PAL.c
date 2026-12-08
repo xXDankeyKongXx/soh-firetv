@@ -1087,6 +1087,9 @@ u8 gItemAgeReqs[] = {
     // dank-oot-mod (indexes past here are not inventory items)
     [ITEM_QUEST_BAG] = AGE_REQ_NONE,
     [ITEM_SCOOTER] = AGE_REQ_CHILD,
+    [ITEM_MASK_ROMANI] = AGE_REQ_CHILD,
+    [ITEM_MASK_POSTMAN] = AGE_REQ_CHILD,
+    [ITEM_MASK_KAFEI] = AGE_REQ_CHILD,
 };
 
 u8 gAreaGsFlags[] = {
@@ -2503,11 +2506,17 @@ void KaleidoScope_UpdateNamePanel(PlayState* play) {
                 osSyncPrintf("J_N=%d  point=%d\n", gSaveContext.language, sp2A);
 
                 const char* textureName = iconNameTextures[sp2A];
-                // dank-oot-mod: the Quest Bag's and Scooter's names (English art only)
+                // dank-oot-mod: the Quest Bag's, Scooter's and masks' names (English art only)
                 if (pauseCtx->namedItem == ITEM_QUEST_BAG) {
                     textureName = gQuestBagItemNameENGTex;
                 } else if (pauseCtx->namedItem == ITEM_SCOOTER) {
                     textureName = gScooterItemNameENGTex;
+                } else if (pauseCtx->namedItem == ITEM_MASK_ROMANI) {
+                    textureName = gRomaniMaskItemNameENGTex;
+                } else if (pauseCtx->namedItem == ITEM_MASK_POSTMAN) {
+                    textureName = gPostmansMaskItemNameENGTex;
+                } else if (pauseCtx->namedItem == ITEM_MASK_KAFEI) {
+                    textureName = gKafeisMaskItemNameENGTex;
                 }
                 memcpy(pauseCtx->nameSegment, textureName, strlen(textureName) + 1);
             }

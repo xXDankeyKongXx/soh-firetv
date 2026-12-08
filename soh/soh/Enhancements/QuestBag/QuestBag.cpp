@@ -176,12 +176,30 @@ extern "C" u8 QuestBag_HasScooter(void) {
     return (gSaveContext.ship.dankFlags & QUEST_BAG_FLAG_HAS_SCOOTER) ? 1 : 0;
 }
 
-extern "C" void QuestBag_GiveItem(u8 item) {
-    if (item == ITEM_QUEST_BAG) {
-        gSaveContext.ship.dankFlags |= QUEST_BAG_FLAG_HAS_BAG;
-    } else if (item == ITEM_SCOOTER) {
-        gSaveContext.ship.dankFlags |= QUEST_BAG_FLAG_HAS_SCOOTER;
+// The save bit that records owning a dank-oot-mod item, or 0.
+static u8 FlagOfItem(u8 item) {
+    switch (item) {
+        case ITEM_QUEST_BAG:
+            return QUEST_BAG_FLAG_HAS_BAG;
+        case ITEM_SCOOTER:
+            return QUEST_BAG_FLAG_HAS_SCOOTER;
+        case ITEM_MASK_ROMANI:
+            return QUEST_BAG_FLAG_HAS_MASK_ROMANI;
+        case ITEM_MASK_POSTMAN:
+            return QUEST_BAG_FLAG_HAS_MASK_POSTMAN;
+        case ITEM_MASK_KAFEI:
+            return QUEST_BAG_FLAG_HAS_MASK_KAFEI;
+        default:
+            return 0;
     }
+}
+
+extern "C" u8 QuestBag_HasMask(u8 item) {
+    return (IS_DANK_MASK(item) && (gSaveContext.ship.dankFlags & FlagOfItem(item))) ? 1 : 0;
+}
+
+extern "C" void QuestBag_GiveItem(u8 item) {
+    gSaveContext.ship.dankFlags |= FlagOfItem(item);
     QuestBag_ValidateOrder();
 }
 

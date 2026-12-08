@@ -1886,8 +1886,8 @@ u8 Item_Give(PlayState* play, u8 item) {
         return item;
     }
 
-    // dank-oot-mod: the Quest Bag and the Scooter aren't regular inventory items
-    if (item == ITEM_QUEST_BAG || item == ITEM_SCOOTER) {
+    // dank-oot-mod: the Quest Bag, the Scooter and the salesman's masks aren't regular inventory items
+    if (IS_DANK_ITEM(item)) {
         QuestBag_GiveItem(item);
         return ITEM_NONE;
     }
@@ -2483,7 +2483,7 @@ u8 Item_CheckObtainability(u8 item) {
     s16 slot;
     s32 temp;
 
-    if (item == ITEM_QUEST_BAG || item == ITEM_SCOOTER) { // dank-oot-mod
+    if (IS_DANK_ITEM(item)) { // dank-oot-mod
         return ITEM_NONE;
     }
     slot = SLOT(item);
