@@ -31,6 +31,12 @@ static const char gHappyMaskSalesmanSmileTex[] = dgHappyMaskSalesmanSmileTex;
 #define DANK_MASK_CENTER_X 530.0f
 #define DANK_MASK_CENTER_Y -660.0f
 
+// Fit on Young Link's head (head-limb units), tuned by eye on the TV.
+#define DANK_MASK_WORN_X 0.0f
+#define DANK_MASK_WORN_Y 0.0f
+#define DANK_MASK_WORN_Z 0.0f
+#define DANK_MASK_WORN_SCALE 1.0f
+
 // The worn model for a mask item (ITEM_MASK_ROMANI...), NULL for anything else.
 static inline Gfx* DankMask_WornDL(u16 item) {
     switch (item) {

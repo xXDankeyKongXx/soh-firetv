@@ -197,7 +197,7 @@ void EnDntDemo_Judge(EnDntDemo* this, PlayState* play) {
                         // "Special!"
                         osSyncPrintf(VT_FGCOL(GREEN) "☆☆☆☆☆ 特別！ ☆☆☆☆☆ \n" VT_RST);
                     } else {
-                        if (maskIdx >= PLAYER_MASK_MAX - 1) {
+                        if (maskIdx >= PLAYER_MASK_TRUTH) { // vanilla's PLAYER_MASK_MAX - 1, before the dank-oot-mod masks
                             // "This is dangerous!"
                             osSyncPrintf(VT_FGCOL(GREEN) "☆☆☆☆☆ ヤバいよこれ！ ☆☆☆☆☆ \n" VT_RST);
                             osSyncPrintf(VT_FGCOL(YELLOW) "☆☆☆☆☆ ヤバいよこれ！ ☆☆☆☆☆ \n" VT_RST);

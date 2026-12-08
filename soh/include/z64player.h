@@ -82,7 +82,10 @@ typedef enum PlayerMask {
     /* 0x06 */ PLAYER_MASK_ZORA,
     /* 0x07 */ PLAYER_MASK_GERUDO,
     /* 0x08 */ PLAYER_MASK_TRUTH,
-    /* 0x09 */ PLAYER_MASK_MAX
+    /* 0x09 */ PLAYER_MASK_ROMANI,  // dank-oot-mod: Majora's Mask masks (src/code/dank_masks.c)
+    /* 0x0A */ PLAYER_MASK_POSTMAN,
+    /* 0x0B */ PLAYER_MASK_KAFEI,
+    /* 0x0C */ PLAYER_MASK_MAX
 } PlayerMask;
 
 typedef enum PlayerIdleType {
@@ -158,8 +161,11 @@ typedef enum PlayerItemAction {
     /* 0x3F */ PLAYER_IA_MASK_ZORA,
     /* 0x40 */ PLAYER_IA_MASK_GERUDO,
     /* 0x41 */ PLAYER_IA_MASK_TRUTH,
-    /* 0x42 */ PLAYER_IA_LENS_OF_TRUTH,
-    /* 0x43 */ PLAYER_IA_MAX
+    /* 0x42 */ PLAYER_IA_MASK_ROMANI, // dank-oot-mod; mask item actions stay in PLAYER_MASK_* order
+    /* 0x43 */ PLAYER_IA_MASK_POSTMAN,
+    /* 0x44 */ PLAYER_IA_MASK_KAFEI,
+    /* 0x45 */ PLAYER_IA_LENS_OF_TRUTH,
+    /* 0x46 */ PLAYER_IA_MAX
 } PlayerItemAction;
 
 typedef enum PlayerLimb {

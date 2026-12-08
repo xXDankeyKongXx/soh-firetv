@@ -21,6 +21,9 @@ void MaskSalesman_SetMet(void);
 // The masks' get-item models (src/code/dank_masks.c).
 struct GetItemEntry;
 void DankMask_DrawGetItem(PlayState* play, struct GetItemEntry* entry);
+// Link's head-limb matrix from this frame's draw (z_player_lib.c) and the worn mask drawn there (z_player.c).
+extern MtxF gDankMaskHeadMf;
+void DankMask_DrawWorn(PlayState* play, u8 currentMask);
 
 #ifdef __cplusplus
 }

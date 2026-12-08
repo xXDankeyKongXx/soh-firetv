@@ -277,6 +277,16 @@ void func_809DF96C(EnCow* this, PlayState* play) {
             }
         } else {
             this->unk_276 &= ~0x4;
+            // dank-oot-mod: Romani's Mask lets Young Link talk to a cow and get milk, as after Epona's Song
+            if ((Player_GetMask(play) == PLAYER_MASK_ROMANI) && !IS_RANDO) {
+                if (Actor_ProcessTalkRequest(&this->actor, play)) {
+                    this->actionFunc = func_809DF870;
+                } else if ((this->actor.xzDistToPlayer < 150.0f) &&
+                           (ABS((s16)(this->actor.yawTowardsPlayer - this->actor.shape.rot.y)) < 0x61A8)) {
+                    func_8002F2CC(&this->actor, play, 170.0f);
+                    this->actor.textId = 0x2006;
+                }
+            }
         }
     }
     func_809DF494(this, play);

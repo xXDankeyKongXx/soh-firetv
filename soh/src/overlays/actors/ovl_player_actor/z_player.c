@@ -6,6 +6,7 @@
 
 #include <libultraship/libultra.h>
 #include "global.h"
+#include "soh/Enhancements/MaskSalesman/MaskSalesman.h"
 
 #include "overlays/actors/ovl_Bg_Heavy_Block/z_bg_heavy_block.h"
 #include "overlays/actors/ovl_Door_Shutter/z_door_shutter.h"
@@ -1312,6 +1313,9 @@ static s32 (*sItemActionUpdateFuncs[])(Player* this, PlayState* play) = {
     func_8083485C,                 // PLAYER_IA_MASK_ZORA
     func_8083485C,                 // PLAYER_IA_MASK_GERUDO
     func_8083485C,                 // PLAYER_IA_MASK_TRUTH
+    func_8083485C,                 // PLAYER_IA_MASK_ROMANI
+    func_8083485C,                 // PLAYER_IA_MASK_POSTMAN
+    func_8083485C,                 // PLAYER_IA_MASK_KAFEI
     func_8083485C,                 // PLAYER_IA_LENS_OF_TRUTH
 };
 
@@ -1382,6 +1386,9 @@ static void (*sItemActionInitFuncs[])(PlayState* play, Player* this) = {
     Player_InitDefaultIA,        // PLAYER_IA_MASK_ZORA
     Player_InitDefaultIA,        // PLAYER_IA_MASK_GERUDO
     Player_InitDefaultIA,        // PLAYER_IA_MASK_TRUTH
+    Player_InitDefaultIA,        // PLAYER_IA_MASK_ROMANI
+    Player_InitDefaultIA,        // PLAYER_IA_MASK_POSTMAN
+    Player_InitDefaultIA,        // PLAYER_IA_MASK_KAFEI
     Player_InitDefaultIA,        // PLAYER_IA_LENS_OF_TRUTH
 };
 
@@ -2257,6 +2264,8 @@ s8 Player_ItemToItemAction(s32 item) {
         return PLAYER_IA_NONE;
     } else if (item == ITEM_LAST_USED) {
         return PLAYER_IA_SWORD_CS;
+    } else if (IS_DANK_MASK(item)) { // dank-oot-mod: no sItemActions entries (their item ids are past it)
+        return PLAYER_IA_MASK_ROMANI + (item - ITEM_MASK_ROMANI);
     } else if (item == ITEM_FISHING_POLE) {
         return PLAYER_IA_FISHING_POLE;
     } else {
@@ -12556,6 +12565,7 @@ typedef struct BunnyEarKinematics {
 
 static BunnyEarKinematics sBunnyEarKinematics;
 
+// The dank-oot-mod masks (PLAYER_MASK_ROMANI...) have none here: DankMask_DrawWorn draws them.
 static Gfx* sMaskDlists[PLAYER_MASK_MAX - 1] = {
     gLinkChildKeatonMaskDL, gLinkChildSkullMaskDL, gLinkChildSpookyMaskDL, gLinkChildBunnyHoodDL,
     gLinkChildGoronMaskDL,  gLinkChildZoraMaskDL,  gLinkChildGerudoMaskDL, gLinkChildMaskOfTruthDL,
@@ -12604,7 +12614,9 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
             MATRIX_TOMTX(bunnyEarMtx);
         }
 
-        if (this->currentMask != PLAYER_MASK_BUNNY || !CVarGetInteger(CVAR_ENHANCEMENT("HideBunnyHood"), 0)) {
+        if (this->currentMask >= PLAYER_MASK_ROMANI) {
+            DankMask_DrawWorn(play, this->currentMask);
+        } else if (this->currentMask != PLAYER_MASK_BUNNY || !CVarGetInteger(CVAR_ENHANCEMENT("HideBunnyHood"), 0)) {
             gSPDisplayList(POLY_OPA_DISP++, sMaskDlists[this->currentMask - 1]);
         }
 

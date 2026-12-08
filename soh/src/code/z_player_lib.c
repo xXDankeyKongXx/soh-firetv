@@ -1,4 +1,5 @@
 #include "global.h"
+#include "soh/Enhancements/MaskSalesman/MaskSalesman.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 #include "objects/object_link_boy/object_link_boy.h"
@@ -102,6 +103,9 @@ u8 sActionModelGroups[] = {
     PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_ZORA
     PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_GERUDO
     PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_TRUTH
+    PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_ROMANI
+    PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_POSTMAN
+    PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_MASK_KAFEI
     PLAYER_MODELGROUP_DEFAULT,          // PLAYER_IA_LENS_OF_TRUTH
 };
 
@@ -2155,6 +2159,7 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
             }
         } else if (limbIndex == PLAYER_LIMB_HEAD) {
             Matrix_MultVec3f(&D_801260D4, &this->actor.focus.pos);
+            Matrix_Get(&gDankMaskHeadMf); // dank-oot-mod: where DankMask_DrawWorn puts the masks
         } else {
             Vec3f* vec = &sLeftRightFootLimbModelFootPos[(gSaveContext.linkAge)];
 

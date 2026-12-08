@@ -7,6 +7,27 @@
 #include "soh/Enhancements/MaskSalesman/MaskAssets.h"
 #include "soh/Enhancements/item-tables/ItemTableTypes.h"
 
+MtxF gDankMaskHeadMf;
+
+// A worn mask (PLAYER_MASK_ROMANI...), on Link's head. The Majora's Mask models are in MM's child Link head-limb
+// space, which matches OoT's child Link closely enough to draw them with the head matrix as is.
+void DankMask_DrawWorn(PlayState* play, u8 currentMask) {
+    Gfx* dl = DankMask_WornDL(ITEM_MASK_ROMANI + (currentMask - PLAYER_MASK_ROMANI));
+    if (dl == NULL) {
+        return;
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    Matrix_Push();
+    Matrix_Put(&gDankMaskHeadMf);
+    Matrix_Translate(DANK_MASK_WORN_X, DANK_MASK_WORN_Y, DANK_MASK_WORN_Z, MTXMODE_APPLY);
+    Matrix_Scale(DANK_MASK_WORN_SCALE, DANK_MASK_WORN_SCALE, DANK_MASK_WORN_SCALE, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPDisplayList(POLY_OPA_DISP++, dl);
+    Matrix_Pop();
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
 // Get-item draw (over Link's head; the matrix already has the get-item scale).
 void DankMask_DrawGetItem(PlayState* play, GetItemEntry* entry) {
     Gfx* dl = DankMask_WornDL(entry->itemId);
