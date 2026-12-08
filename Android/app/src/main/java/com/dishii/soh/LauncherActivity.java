@@ -98,8 +98,71 @@ public class LauncherActivity extends Activity {
         else io.execute(() -> {
             ModInstaller.cleanupStaging(getCacheDir());
             CharacterImporter.installBundled(this); // Peach and any other built-in characters
+            showCrashReport();
         });
         checkForUpdate();
+    }
+
+    /**
+     * If the game crashed last time (SOH/logs/crash.txt, written by soh/AndroidCrashLog.cpp), shows the report
+     * and the game log's last errors once, so a photo of the screen says where it crashed.
+     */
+    private void showCrashReport() {
+        File logs = new File(Environment.getExternalStorageDirectory(), "SOH/logs");
+        File crash = new File(logs, "crash.txt");
+        if (!crash.isFile()) return;
+        StringBuilder report = new StringBuilder();
+        report.append("Build ").append(BuildConfig.VERSION_CODE - 100).append("  ")
+              .append(DateFormat.getDateTimeInstance().format(new Date(crash.lastModified()))).append('\n');
+        List<String> lines = readLines(crash);
+        // The crash spot, then the code addresses in our library (pc / lr / unwind / stack).
+        int shown = 0;
+        for (String l : lines) {
+            if (shown >= 34) break;
+            if (l.equals("unwind:") || l.equals("stack:")) { report.append(l).append(' '); continue; }
+            report.append(l.replace("libsoh.so+", "+")).append('\n');
+            shown++;
+        }
+        List<String> errors = new ArrayList<>();
+        for (String l : readLines(new File(logs, "Ship of Harkinian.log"))) {
+            if (l.contains("[error]") || l.contains("[warning]") || l.contains("[critical]")) errors.add(l);
+        }
+        if (!errors.isEmpty()) {
+            report.append("\nLast log errors:\n");
+            for (String l : errors.subList(Math.max(0, errors.size() - 8), errors.size())) {
+                int cut = l.indexOf("] ", l.indexOf("] ") + 2);
+                report.append(cut > 0 ? l.substring(cut + 2) : l).append('\n');
+            }
+        }
+        File shownFile = new File(logs, "crash-shown.txt");
+        shownFile.delete();
+        crash.renameTo(shownFile);
+        ui(() -> {
+            TextView body = text(report.toString(), 10, TEXT, false);
+            body.setTypeface(Typeface.MONOSPACE);
+            body.setPadding(dp(16), dp(8), dp(16), dp(8));
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(body);
+            show(new AlertDialog.Builder(this)
+                    .setTitle("The game crashed last time: please send a photo of this")
+                    .setView(scroll)
+                    .setPositiveButton("OK", null));
+        });
+    }
+
+    private static List<String> readLines(File f) {
+        List<String> out = new java.util.LinkedList<>();
+        if (!f.isFile()) return out;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String l;
+            while ((l = r.readLine()) != null) {
+                out.add(l);
+                if (out.size() > 20000) out.remove(0);
+            }
+        } catch (java.io.IOException e) {
+            // no report then
+        }
+        return out;
     }
 
     @Override

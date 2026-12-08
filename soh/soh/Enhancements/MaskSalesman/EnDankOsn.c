@@ -41,9 +41,16 @@ static ColliderCylinderInit sCylinderInit = {
     { 30, 40, 0, { 0, 0, 0 } },
 };
 
-// Majora's Mask's display lists call segment 0x0C for their render mode (MM's Scene_SetRenderModeXlu(play, 0, 1)).
+// Majora's Mask's display lists call segment 0x0C for their render mode (MM's Scene_SetRenderModeXlu(play, 0, 1)):
+// a table of three two-command lists (surface, decal, interpenetrating) that they call by byte offset, 0x00, 0x10
+// or 0x20 (his head calls 0x0C000010). The renderer adds that offset as bytes, so the table must reach past 0x20:
+// with the Fire TV's 8-byte commands a one-entry table sent the head into whatever data followed it (a crash).
 static Gfx sOpaRenderModeDL[] = {
     gsDPSetRenderMode(G_RM_AA_ZB_OPA_SURF, G_RM_AA_ZB_OPA_SURF2),
+    gsSPEndDisplayList(),
+    gsDPSetRenderMode(G_RM_AA_ZB_OPA_DECAL, G_RM_AA_ZB_OPA_DECAL2),
+    gsSPEndDisplayList(),
+    gsDPSetRenderMode(G_RM_AA_ZB_OPA_INTER, G_RM_AA_ZB_OPA_INTER2),
     gsSPEndDisplayList(),
 };
 

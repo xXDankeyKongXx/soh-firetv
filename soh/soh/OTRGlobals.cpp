@@ -779,9 +779,11 @@ extern "C" void VanillaItemTable_Init() {
         GET_ITEM(ITEM_NUT_UPGRADE_30,   OBJECT_GI_NUTS,          GID_NUTS,             0xA7, 0x80, CHEST_ANIM_SHORT, ITEM_CATEGORY_LESSER,          MOD_NONE, GI_NUT_UPGRADE_30),
         GET_ITEM(ITEM_NUT_UPGRADE_40,   OBJECT_GI_NUTS,          GID_NUTS,             0xA8, 0x80, CHEST_ANIM_SHORT, ITEM_CATEGORY_LESSER,          MOD_NONE, GI_NUT_UPGRADE_40),
         GET_ITEM(ITEM_BULLET_BAG_50,    OBJECT_GI_DEKUPOUCH,     GID_BULLET_BAG_50,    0x6C, 0x80, CHEST_ANIM_LONG,  ITEM_CATEGORY_LESSER,          MOD_NONE, GI_BULLET_BAG_50),
-        GET_ITEM_NONE,
-        GET_ITEM_NONE,
-        GET_ITEM_NONE // GI_MAX - if you need to add to this table insert it before this entry.
+        GET_ITEM_NONE, // GI_ICE_TRAP
+        GET_ITEM_NONE, // GI_TEXT_0
+        // dank-oot-mod: no GI_MAX placeholder. It took ID 0x7E, the Quest Bag's (GI_QUEST_BAG): AddItemEntry keeps
+        // the first entry for an ID, so the bag's chest gave this empty one and its draw crashed. IDs the table
+        // lacks already read as GET_ITEM_NONE. Mod items are 0x7E..GI_MAX (dank_assets/tests/dank_items_test.py).
         // clang-format on
     };
     ItemTableManager::Instance->AddItemTable(MOD_NONE);

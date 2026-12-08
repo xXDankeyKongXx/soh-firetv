@@ -111,6 +111,14 @@ jobs:
           path: Android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+      - name: Upload native symbols (unstripped libsoh.so, to read crash.txt addresses)
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-symbols
+          path: Android/app/build/intermediates/cxx/**/obj/armeabi-v7a/libsoh.so
+          retention-days: 90
+          if-no-files-found: warn
+
       - name: Publish APK to the apk-builds branch
         run: |
           mkdir publish && cp "$(ls Android/app/build/outputs/apk/release/*.apk | head -1)" publish/ShipOfHarkinian-FireTV.apk

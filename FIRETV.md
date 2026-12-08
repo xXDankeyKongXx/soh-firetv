@@ -267,3 +267,14 @@ adb shell am start -n com.dishii.soh/.MainActivity --es rom /sdcard/Download/oot
 - Alexa routines run Fire TV actions on a best-effort basis. If the Pause action doesn't reach the game on your TV,
   saying "Alexa, pause" directly still works.
 - If storage setup still fails, run `adb shell appops set com.dishii.soh MANAGE_EXTERNAL_STORAGE allow`.
+
+## Crash reports
+
+If the game crashes, `soh/AndroidCrashLog.cpp` writes `SOH/logs/crash.txt` (signal, code addresses in libsoh.so)
+and the launcher shows it once on the next start, with the log's last errors. Read the addresses with the
+`native-symbols` artifact of the build's CI run: `addr2line -Cfe libsoh.so 0x<offset>`.
+
+Asset checks (run after rebuilding dank.o2r):
+`python3 soh/dank_assets/tests/dank_refs_test.py <crc64 tool>` (every display list ends, names only resources that
+exist, and only uses segments its drawing code sets) and `python3 soh/dank_assets/tests/dank_items_test.py`
+(the mod's get-item IDs are free in the vanilla item table).

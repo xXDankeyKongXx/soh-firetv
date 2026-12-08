@@ -57,6 +57,31 @@ for tex in ('gRomaniMaskItemNameENGTex', 'gPostmansMaskItemNameENGTex', 'gKafeis
             'gHerosShieldItemNameENGTex'):
     FILES[f'textures/dank_mod/{tex}'] = lambda t=tex: ia4(MM / 'textures' / f'{t}.ia4.png')
 
+G_ENDDL = 0xDF
+TWO_SLOT = {0x20, 0x31, 0x32, 0x33, 0x35, 0x36}  # libultraship's hash commands and G_MARKER take two 8-byte slots
+
+
+def with_end(data):
+    """A display-list resource ended with G_ENDDL. Majora's Mask lists that end in gsSPBranchList export without one
+    (the parser stops at the branch and OTRExporter writes it as a plain call), and libultraship's loader reads to
+    G_ENDDL: past the end of the file it throws, which aborts the game. A call followed by G_ENDDL does what the
+    branch did."""
+    if len(data) < 0x48 or data[4:8] != b'TLDO':
+        return data
+    end = '<' if data[0] == 0 else '>'
+    pos = 0x48
+    while pos + 8 <= len(data):
+        op = struct.unpack(end + 'I', data[pos:pos + 4])[0] >> 24
+        pos += 16 if op in TWO_SLOT else 8
+        if op == G_ENDDL:
+            return data
+    return data[:pos] + struct.pack(end + 'II', G_ENDDL << 24, 0)
+
+
+def add(z, f, name):
+    z.writestr(name, with_end(f.read_bytes()))
+
+
 out = Path(sys.argv[1])
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for name, make in FILES.items():
@@ -64,12 +89,12 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     # ...and the salesman and mask models, already resources (ZAPD + OTRExporter), stored by their path
     for f in sorted((MM / 'objects').rglob('*')):
         if f.is_file():
-            z.write(f, f.relative_to(MM).as_posix())
+            add(z, f, f.relative_to(MM).as_posix())
     # ...and the play-as Young Link models converted by playas/convert.sh
     PLAYAS = HERE / 'playas' / 'out'
     for f in sorted((PLAYAS / 'objects').rglob('*')):
         if f.is_file():
-            z.write(f, f.relative_to(PLAYAS).as_posix())
+            add(z, f, f.relative_to(PLAYAS).as_posix())
     # ...and the salesman's voice clips, plain 16-bit mono .wav (read by SalesmanVoice.cpp, not a resource)
     for f in sorted((MM / 'audio').glob('*.wav')):
         z.write(f, f'audio/dank_mod/{f.name}')

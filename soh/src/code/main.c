@@ -70,8 +70,11 @@ int SDL_main(int argc, char** argv) {
 #endif
 
 #elif defined(__ANDROID__)
+void AndroidCrashLog_Install(void); // soh/AndroidCrashLog.cpp
+
 int SDL_main(int argc, char** argv)
 {
+    AndroidCrashLog_Install(); // Fire TV: SOH/logs/crash.txt, shown by the launcher
     wait_for_java_setup();  // Pause here until Java is ready
 #else //_WIN32
 int main(int argc, char** argv) {
