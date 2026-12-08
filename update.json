@@ -1,0 +1,7 @@
+{
+  "versionCode": 151,
+  "versionName": "9.0.2-firetv.51",
+  "apk": "ShipOfHarkinian-FireTV.apk",
+  "size": 35173481,
+  "notes": "Fix the Quest Bag chest, MM Link / Donald play-as and Mask Salesman crashes; crash reports\n\n- Quest Bag chest: the vanilla get-item table's stale GI_MAX placeholder held ID 0x7E, GI_QUEST_BAG, and\n  AddItemEntry keeps the first entry, so the chest gave an empty item whose draw read before its table. The\n  placeholder is gone (dank_items_test.py checks the mod's IDs are free).\n- MM Link and Donald play-as, Hero's Shield on the back: Majora's Mask display lists that end in gsSPBranchList\n  exported without G_ENDDL, and libultraship's loader read past the file and threw (an abort). make_dank_o2r.py\n  ends them (148 lists).\n- Happy Mask Salesman: his head calls segment 0x0C at offset 0x10, past the one-entry render-mode table on the\n  Fire TV's 8-byte commands. The table now has MM's three entries.\n- dank_refs_test.py checks every dank.o2r display list: ends, names resources that exist, segments the drawing\n  code sets.\n- Crash reporter: a signal handler writes SOH/logs/crash.txt and the launcher shows it on the next start; CI keeps\n  the unstripped libsoh.so as an artifact.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01GKWXS3pzyFBP1vQ6Kfz6bu\n\n"
+}
