@@ -1,0 +1,8 @@
+<DisplayList Version="0">
+	<CallDisplayList Path="objects/dank_classic_adult/mat_gLinkAdultSkel_f3dlite_material_010_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_adult/bone005_gLinkAdultRightFootLimb_mesh_layer_Opaque_tri_0"/>
+	<CallDisplayList Path="objects/dank_classic_adult/mat_gLinkAdultSkel_f3dlite_material_008_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_adult/bone005_gLinkAdultRightFootLimb_mesh_layer_Opaque_tri_1"/>
+	<EndDisplayList/>
+</DisplayList>
+

@@ -8,6 +8,7 @@
 #include <vector>
 #include <libultraship/bridge.h>
 #include <libultraship/libultraship.h>
+#include <utils/StrHash64.h>
 #include <SDL2/SDL.h>
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/nametag.h"
@@ -29,6 +30,7 @@ extern "C" {
 #include "objects/object_sa/object_sa.h"
 #include "objects/object_md/object_md.h"
 #include "objects/object_ma1/object_ma1.h"
+#include "PlayasJoints.h"
 extern PlayState* gPlayState;
 Gfx* Gfx_TextureIA8(Gfx* displayListHead, void* texture, s16 textureWidth, s16 textureHeight, s16 rectLeft,
                     s16 rectTop, s16 rectWidth, s16 rectHeight, u16 dsdx, u16 dtdy);
@@ -1169,21 +1171,31 @@ MtxF sSkinActorMtx;
 std::vector<std::string> sCustomIds; // SkinFor code - SKIN_CUSTOM_BASE -> id
 
 // ---- Play-as models ---------------------------------------------------------------------------
-// Young Link models from ModLoader64 "play as" mods (MM Link, Donald Duck; see soh/dank_assets/playas). They are
-// Link's own skeleton with other pieces, so Link is drawn as usual and each piece is swapped for the model's:
-// body pieces by joint, and the hands, sheath, items and masks Link's draw picks by which of Link's own display
-// lists it picked (a fist holding the Kokiri Sword becomes the model's fist holding its sword, and so on). The
-// model's face textures replace Link's eyes and mouth (segments 8 and 9) when its head uses them.
+// Link models from mods (see soh/dank_assets/playas): MM Link and Donald Duck (ModLoader64 "play as" mods) and
+// Classic Young / Adult Link (SoH model mods). They are Link's own skeleton with other pieces, so Link is drawn
+// as usual and each piece is swapped for the model's: body pieces by joint, and the hands, sheath, items and
+// masks Link's draw picks by which of Link's own display lists it picked (a fist holding the Kokiri Sword becomes
+// the model's fist holding its sword, and so on). Link's joints sit where the model's skeleton puts them
+// (PlayasJoints.h), the model's face textures replace Link's eyes and mouth (segments 8 and 9), and a model can
+// recolour Link's own pieces it keeps by swapping their palettes (Classic Adult Link's hands).
 #define SKIN_PLAYAS_BASE 2000
 
+// The palettes Classic Adult Link's hands.otr recolours (Link's hands, gauntlets, boots and belt).
+const char* const kClassicAdultPalettes[] = { "object_link_boyTLUT_005400", "object_link_boyTLUT_005800",
+                                              "object_link_boyTLUT_00CD48", "object_link_boyTLUT_00CF50", nullptr };
+
 struct PlayasDef {
-    const char* id;     // gCoop.P<n>.ChildModel
-    const char* object; // objects/<object>/gPlayas_<piece> in dank.o2r
-    bool face;          // has gPlayasEye<0-7>Tex / gPlayasMouth<0-3>Tex
+    const char* id;              // gCoop.P<n>.ChildModel / AdultModel
+    s32 age;                     // LINK_AGE_CHILD or LINK_AGE_ADULT
+    const char* object;          // objects/<object>/gPlayas_<piece> in dank.o2r
+    bool face;                   // has gPlayasEye<0-7>Tex / gPlayasMouth<0-3>Tex
+    const char* const* palettes; // Link's palettes (object_link_boy / object_link_child) it has its own of, or null
 };
 const PlayasDef kPlayas[] = {
-    { "mmlink", "dank_playas_mmlink", true },
-    { "donald", "dank_playas_donald", false },
+    { "mmlink", LINK_AGE_CHILD, "dank_playas_mmlink", true, nullptr },
+    { "donald", LINK_AGE_CHILD, "dank_playas_donald", false, nullptr },
+    { "classic", LINK_AGE_CHILD, "dank_classic_child", true, nullptr },
+    { "classic", LINK_AGE_ADULT, "dank_classic_adult", true, kClassicAdultPalettes },
 };
 
 // Link's body joints -> the model's piece (hands and sheath go by display list, below).
@@ -1258,8 +1270,11 @@ struct PlayasState {
     bool resolved = false;
     bool ok = false;
     Gfx* limbs[PLAYER_LIMB_MAX] = {};
+    const PlayasJoints* joints = nullptr;
     std::unordered_map<const Gfx*, Gfx*> byPointer; // Link's loaded display list -> the model's
     std::unordered_map<std::string, Gfx*> byName;   // Link's display list path -> the model's
+    std::unordered_map<uint64_t, uint64_t> palettes; // Link's palette (path hash) -> the model's
+    std::unordered_map<const Gfx*, std::vector<Gfx>> recoloured; // Link's display list -> its recoloured copy
 };
 PlayasState sPlayasState[ARRAY_COUNT(kPlayas)];
 int sPlayasDrawing = -1; // the play-as model of the Link being drawn, -1 for none
@@ -1291,16 +1306,70 @@ PlayasState* LoadPlayas(int i) {
         st.byName[vanilla] = mine;
         st.byPointer[ResourceMgr_LoadGfxByName(vanilla)] = mine;
     }
+    for (const char* const* p = kPlayas[i].palettes; p != nullptr && *p != nullptr; p++) {
+        std::string mine = std::string("objects/") + kPlayas[i].object + "/" + *p;
+        if (ResourceMgr_FileExists(mine.c_str())) {
+            const char* link = kPlayas[i].age == LINK_AGE_ADULT ? "objects/object_link_boy/" : "objects/object_link_child/";
+            st.palettes[CRC64((link + std::string(*p)).c_str())] = CRC64(mine.c_str());
+        }
+    }
+    for (auto& j : kPlayasJoints) {
+        if (strcmp(j.object, kPlayas[i].object) == 0) {
+            st.joints = &j;
+        }
+    }
     return st.ok ? &st : nullptr;
 }
 
-int PlayasFor(const std::string& id) {
+int PlayasFor(const std::string& id, s32 age) {
     for (int i = 0; i < (int)ARRAY_COUNT(kPlayas); i++) {
-        if (id == kPlayas[i].id) {
+        if (id == kPlayas[i].id && kPlayas[i].age == age) {
             return LoadPlayas(i) != nullptr ? i : -1;
         }
     }
     return -1;
+}
+
+// A copy of one of Link's display lists (and the ones it calls) with the model's palettes in place of his.
+// Display lists from resources name textures and other lists by path hash, in two-slot commands.
+Gfx* Recoloured(PlayasState& st, Gfx* dList, int depth = 0) {
+    auto found = st.recoloured.find(dList);
+    if (found != st.recoloured.end()) {
+        return found->second.data();
+    }
+    std::vector<Gfx> copy;
+    for (Gfx* cmd = dList;; cmd++) {
+        u8 op = (u8)(cmd->words.w0 >> 24);
+        copy.push_back(*cmd);
+        if (op == (u8)G_ENDDL || copy.size() > 20000) {
+            break;
+        }
+        bool twoSlots = op == (u8)G_SETTIMG_OTR_HASH || op == (u8)G_DL_OTR_HASH || op == (u8)G_VTX_OTR_HASH ||
+                        op == (u8)G_MARKER || op == (u8)G_BRANCH_Z_OTR || op == (u8)G_MTX_OTR ||
+                        op == (u8)G_MOVEMEM_OTR;
+        if (!twoSlots) {
+            continue;
+        }
+        cmd++;
+        uint64_t hash = ((uint64_t)(u32)cmd->words.w0 << 32) | (u32)cmd->words.w1;
+        Gfx second = *cmd;
+        if (op == (u8)G_SETTIMG_OTR_HASH) {
+            auto swap = st.palettes.find(hash);
+            if (swap != st.palettes.end()) {
+                second.words.w0 = (u32)(swap->second >> 32);
+                second.words.w1 = (u32)swap->second;
+            }
+        } else if (op == (u8)G_DL_OTR_HASH && depth < 8) {
+            Gfx* child = (Gfx*)ResourceGetDataByCrc(hash);
+            if (child != nullptr) { // call the child's copy instead (the slot after it does nothing)
+                copy.back() = Gfx{ gsSPDisplayList(Recoloured(st, child, depth + 1)) };
+                second = Gfx{ gsDPNoOp() };
+            }
+        }
+        copy.push_back(second);
+    }
+    auto& stored = st.recoloured[dList] = std::move(copy);
+    return stored.data();
 }
 
 CustomSkin* LoadCustomSkin(const std::string& id) {
@@ -1525,12 +1594,12 @@ int SkinFor(PlayState* play, int index) {
         }
         return SKIN_CUSTOM_BASE + (int)(it - sCustomIds.begin());
     }
-    if (LINK_IS_ADULT) {
-        return -1; // Saria, Mido, Malon and the play-as models are Young Link only
-    }
-    int playas = PlayasFor(id);
+    int playas = PlayasFor(id, gSaveContext.linkAge);
     if (playas >= 0) {
         return SKIN_PLAYAS_BASE + playas;
+    }
+    if (LINK_IS_ADULT) {
+        return -1; // Saria, Mido and Malon are Young Link only
     }
     for (int i = 0; i < (int)ARRAY_COUNT(kSkins); i++) {
         if (id == kSkins[i].id) {
@@ -3008,10 +3077,32 @@ extern "C" Gfx* CouchCoop_SkinDL(Gfx* dList) {
     PlayasState& st = sPlayasState[sPlayasDrawing];
     if (ResourceMgr_OTRSigCheck((char*)dList)) {
         auto it = st.byName.find((const char*)dList);
-        return it != st.byName.end() ? it->second : dList;
+        if (it != st.byName.end()) {
+            return it->second;
+        }
+        if (st.palettes.empty() || !ResourceMgr_FileExists((const char*)dList)) {
+            return dList;
+        }
+        dList = ResourceMgr_LoadGfxByName((const char*)dList);
+    } else {
+        auto it = st.byPointer.find(dList);
+        if (it != st.byPointer.end()) {
+            return it->second;
+        }
     }
-    auto it = st.byPointer.find(dList);
-    return it != st.byPointer.end() ? it->second : dList;
+    return st.palettes.empty() ? dList : Recoloured(st, dList);
+}
+
+extern "C" void CouchCoop_SkinJoint(s32 limbIndex, Vec3f* pos) {
+    if (!sSkinCapturing || sPlayasDrawing < 0 || limbIndex < PLAYER_LIMB_WAIST || limbIndex >= PLAYER_LIMB_MAX) {
+        return;
+    }
+    const PlayasJoints* j = sPlayasState[sPlayasDrawing].joints;
+    if (j != nullptr) {
+        pos->x = j->pos[limbIndex][0];
+        pos->y = j->pos[limbIndex][1];
+        pos->z = j->pos[limbIndex][2];
+    }
 }
 
 extern "C" void CouchCoop_SkinFace(PlayState* play, s32 eyeIndex, s32 mouthIndex) {

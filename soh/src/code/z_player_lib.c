@@ -1134,21 +1134,21 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
                 }
                 gDPSetEnvColor(POLY_OPA_DISP++, color->r, color->g, color->b, 0);
 
-                gSPDisplayList(POLY_OPA_DISP++, gLinkAdultLeftGauntletPlate1DL);
-                gSPDisplayList(POLY_OPA_DISP++, gLinkAdultRightGauntletPlate1DL);
-                gSPDisplayList(POLY_OPA_DISP++, (sLeftHandType == PLAYER_MODELTYPE_LH_OPEN)
-                                                    ? gLinkAdultLeftGauntletPlate2DL
-                                                    : gLinkAdultLeftGauntletPlate3DL);
-                gSPDisplayList(POLY_OPA_DISP++, (sRightHandType == PLAYER_MODELTYPE_RH_OPEN)
-                                                    ? gLinkAdultRightGauntletPlate2DL
-                                                    : gLinkAdultRightGauntletPlate3DL);
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL((Gfx*)gLinkAdultLeftGauntletPlate1DL));
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL((Gfx*)gLinkAdultRightGauntletPlate1DL));
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL((Gfx*)((sLeftHandType == PLAYER_MODELTYPE_LH_OPEN)
+                                                                             ? gLinkAdultLeftGauntletPlate2DL
+                                                                             : gLinkAdultLeftGauntletPlate3DL)));
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL((Gfx*)((sRightHandType == PLAYER_MODELTYPE_RH_OPEN)
+                                                                             ? gLinkAdultRightGauntletPlate2DL
+                                                                             : gLinkAdultRightGauntletPlate3DL)));
             }
 
             if (boots != 0) {
                 Gfx** bootDLists = sBootDListGroups[boots - 1];
 
-                gSPDisplayList(POLY_OPA_DISP++, bootDLists[0]);
-                gSPDisplayList(POLY_OPA_DISP++, bootDLists[1]);
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL(bootDLists[0]));
+                gSPDisplayList(POLY_OPA_DISP++, CouchCoop_SkinDL(bootDLists[1]));
             }
         } else {
             if (Player_GetStrength() > PLAYER_STR_NONE) {

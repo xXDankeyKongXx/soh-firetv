@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Checks that dank.o2r holds the given resources, each a libultraship resource of a known type.
+"""Checks that dank.o2r holds the given resources, each a libultraship resource of a known type
+(binary, or XML as alt-assets mods are).
 
     python3 soh/dank_assets/check_dank_o2r.py Android/app/src/main/assets/dank.o2r objects/object_osn/... ...
 
@@ -31,7 +32,14 @@ def check(archive, paths):
                 continue
             data = z.read(p)
             kind = struct.unpack_from('<I', data, 4)[0] if len(data) >= 64 else None
-            if kind in TYPES:
+            if data.startswith(b'<'):  # XML resource (alt-assets mods): its root element is its type
+                tag = data[1:data.find(b' ')].decode(errors='replace')
+                if tag in ('DisplayList', 'Vertex', 'Skeleton', 'SkeletonLimb'):
+                    print(f'XML  {p} ({tag})')
+                else:
+                    print(f'BADTYPE {p} (XML {tag})')
+                    bad += 1
+            elif kind in TYPES:
                 print(f'{TYPES[kind]} {p}')
             elif p.endswith('.wav') and data[:4] == b'RIFF':
                 print(f'WAV  {p}')

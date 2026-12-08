@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Converts the play-as Young Link models in src/ (ModLoader64 zzplayas child .zobj files, unpacked from their .pak
-# mods) into resources in out/objects/<object>/, then rebuilds Android/app/src/main/assets/dank.o2r. See README.md.
+# Converts the play-as Link models in src/ into resources in out/objects/<object>/, then rebuilds
+# Android/app/src/main/assets/dank.o2r and soh/soh/Enhancements/coop/PlayasJoints.h. See README.md.
+#   - ModLoader64 zzplayas child .zobj files (unpacked from their .pak mods): MM Link, Donald Duck
+#   - SoH alt-assets .otr mods: Classic Young Link and Classic Adult Link
 # Needs git, cmake, ninja, curl, python3 with Pillow.
 #
 #   soh/dank_assets/playas/convert.sh [work dir, default ~/playas-convert]
@@ -51,9 +53,33 @@ done
 rm -rf "$HERE/out/objects" && mkdir -p "$HERE/out/objects"
 for m in $MODELS; do cp -r "$RUN/Extract/objects/$m" "$HERE/out/objects/"; done
 
-# 3. dank.o2r, and a check that the pieces the game code asks for are there
+# 3. The Classic Link .otr mods: extracted (StormLib, fetched by the ZAPD build), repacked as their own objects.
+#    The adult's nose texture comes without its palette: one is made from the mod's other nose texture. Its
+#    hands.otr recolours Link's own hand, gauntlet, boot and belt palettes: kept as files of the adult object,
+#    swapped in for that player only (CouchCoop.cpp).
+STORM="$WORK/build-zapd/_deps/stormlib-src"
+if [ ! -x "$WORK/mpqx" ]; then
+    cmake -S "$STORM" -B "$WORK/stormlib" -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+    ninja -C "$WORK/stormlib" > /dev/null
+    g++ -std=c++17 -O1 -o "$WORK/mpqx" "$HERE/mpqx.cpp" -I "$STORM/src" "$WORK/stormlib/libstorm.a" -lz -lbz2
+fi
+for otr in classic_young classic_adult_models classic_adult_hands; do
+    "$WORK/mpqx" "$HERE/src/$otr.otr" "$RUN/otr/$otr" > /dev/null
+done
+python3 -I "$HERE/repack_alt.py" "$RUN/otr/classic_young" object_link_child gLinkChild dank_classic_child "$RUN/alt"
+python3 -I "$HERE/repack_alt.py" "$RUN/otr/classic_adult_models" object_link_boy gLinkAdult dank_classic_adult "$RUN/alt" \
+    --palette nose2_ci8_png=nose_ci8_png
+cp "$RUN/otr/classic_adult_hands/alt/objects/object_link_boy/"object_link_boyTLUT_* "$RUN/alt/objects/dank_classic_adult/"
+cp -r "$RUN/alt/objects/." "$HERE/out/objects/"
+python3 -I "$HERE/make_joints.py" "$REPO/soh/soh/Enhancements/coop/PlayasJoints.h" \
+    dank_playas_mmlink="$HERE/src/dank_playas_mmlink.zobj" dank_playas_donald="$HERE/src/dank_playas_donald.zobj" \
+    dank_classic_child="$RUN/alt/dank_classic_child.joints" dank_classic_adult="$RUN/alt/dank_classic_adult.joints"
+
+# 4. dank.o2r, and a check that the pieces the game code asks for are there
 python3 -I "$REPO/soh/dank_assets/make_dank_o2r.py" "$REPO/Android/app/src/main/assets/dank.o2r"
 python3 -I "$REPO/soh/dank_assets/check_dank_o2r.py" "$REPO/Android/app/src/main/assets/dank.o2r" \
     objects/dank_playas_mmlink/gPlayas_HEAD objects/dank_playas_mmlink/gPlayas_LFIST_SWORD \
     objects/dank_playas_mmlink/gPlayasEye0Tex objects/dank_playas_mmlink/gPlayasMouth0Tex \
-    objects/dank_playas_donald/gPlayas_HEAD objects/dank_playas_donald/gPlayas_LFIST_SWORD
+    objects/dank_playas_donald/gPlayas_HEAD objects/dank_playas_donald/gPlayas_LFIST_SWORD \
+    objects/dank_classic_child/gPlayas_HEAD objects/dank_classic_child/gPlayasEye0Tex \
+    objects/dank_classic_adult/gPlayas_HEAD objects/dank_classic_adult/object_link_boyTLUT_00CF50

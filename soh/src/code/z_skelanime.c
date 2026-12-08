@@ -147,6 +147,7 @@ void SkelAnime_DrawFlexLimbLod(PlayState* play, s32 limbIndex, void** skeleton, 
     pos.x = limb->jointPos.x;
     pos.y = limb->jointPos.y;
     pos.z = limb->jointPos.z;
+    CouchCoop_SkinJoint(limbIndex, &pos); // SOH [Couch co-op] a play-as model's own skeleton
 
     newDList = limbDList = limb->dLists[lod];
 

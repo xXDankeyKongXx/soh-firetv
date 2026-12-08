@@ -1,0 +1,6 @@
+<DisplayList Version="0">
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_007_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone008_gLinkChildLeftFootLimb_mesh_layer_Opaque_tri_0"/>
+	<EndDisplayList/>
+</DisplayList>
+

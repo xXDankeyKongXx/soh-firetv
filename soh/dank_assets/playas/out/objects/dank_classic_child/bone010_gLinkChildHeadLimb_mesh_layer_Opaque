@@ -1,0 +1,18 @@
+<DisplayList Version="0">
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_011_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_0"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_009_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_1"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_005_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_2"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_030_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_3"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_010_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_4"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_013_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_5"/>
+	<CallDisplayList Path="objects/dank_classic_child/mat_gLinkChildSkel_f3dlite_material_014_layerOpaque"/>
+	<CallDisplayList Path="objects/dank_classic_child/bone010_gLinkChildHeadLimb_mesh_layer_Opaque_tri_6"/>
+	<EndDisplayList/>
+</DisplayList>
+

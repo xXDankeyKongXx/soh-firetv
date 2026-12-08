@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks that the play-as tables in CouchCoop.cpp match the assets: every model piece they name is in dank.o2r
-for every play-as model, every face texture is there for models with a face, and every Young Link display list
-they map from is one Link's object declares.
+"""Checks that the play-as tables in CouchCoop.cpp match the assets: every body piece is in dank.o2r for every
+model, every hand / item / mask piece for the ModLoader64 models (dank_playas_*), every face texture for models
+with a face, every palette a model recolours Link with, and its joints in PlayasJoints.h; and every Young Link
+display list the tables map from is one Link's object declares.
 
     python3 soh/dank_assets/tests/playas_pieces_test.py
 """
@@ -28,13 +29,20 @@ def table(name):
     return m.group(1)
 
 
-models = re.findall(r'\{ "(\w+)", "(\w+)", (true|false) \}', table('kPlayas'))
+models = re.findall(r'\{ "(\w+)", LINK_AGE_\w+, "(\w+)", (true|false), (\w+) \}', table('kPlayas'))
+joints = (REPO / 'soh/soh/Enhancements/coop/PlayasJoints.h').read_text()
 limbs = re.findall(r'\{ PLAYER_LIMB_\w+, "(\w+)" \}', table('kPlayasLimbs'))
 pieces = re.findall(r'\{ (gLinkChild\w+), "(\w+)" \}', table('kPlayasPieces'))
 failures = []
-assert len(models) == 2 and len(limbs) == 15 and len(pieces) > 40, (len(models), len(limbs), len(pieces))
-for _, obj, face in models:
-    for piece in limbs + [p for _, p in pieces]:
+assert len(models) == 4 and len(limbs) == 15 and len(pieces) > 40, (len(models), len(limbs), len(pieces))
+for _, obj, face, palettes in models:
+    if f'{{ "{obj}", {{' not in joints:
+        failures.append(f'{obj}: no joints in PlayasJoints.h')
+    if palettes != 'nullptr':
+        for pal in re.findall(r'"(\w+)"', table(palettes)):
+            if f'objects/{obj}/{pal}' not in o2r:
+                failures.append(f'{obj}: no palette {pal}')
+    for piece in limbs + ([p for _, p in pieces] if obj.startswith('dank_playas_') else []):
         if f'objects/{obj}/gPlayas_{piece}' not in o2r:
             failures.append(f'{obj}: no gPlayas_{piece}')
     if face == 'true':

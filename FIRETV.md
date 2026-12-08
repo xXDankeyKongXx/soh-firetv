@@ -92,6 +92,10 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   which of Link's display lists the game picked. They hold and wear their own Kokiri Sword, shields, slingshot,
   boomerang, ocarinas, bottle, Deku Stick, Goron Bracelet and masks; MM Link has his own eyes and mouth too. The
   Majora's Mask masks (Romani's, Postman's, Kafei's) stay the same models on everyone.
+  **Classic Link** (`classic`, a SoH model mod: Classic Young Link and Classic Adult Link) can be picked for Young or
+  Adult Link: his own body, face and proportions, with Link's own hands, sheath and items (Adult Link's hands,
+  gauntlets, boots and belt recoloured with the mod's palettes for that player only). Every model's limbs sit on
+  its own skeleton's joints (`PlayasJoints.h`), so Donald Duck's short arms hold his hands where they belong.
   Installed Link model mods (.o2r/.zip with `object_link_boy`/`object_link_child`) are listed too and the pick is
   saved; drawing those per player is still to come.
 - **Imported characters:** **Co-op → Import character from Download…** turns a model .zip in the TV's Download

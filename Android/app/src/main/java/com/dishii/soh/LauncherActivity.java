@@ -357,7 +357,8 @@ public class LauncherActivity extends Activity {
                     + "picked for Young or Adult Link.", 14, MUTED, false));
             col.addView(text("Young Link can play as Saria, Mido or Malon: they move with all of Young Link's "
                     + "animations and use and show his sword, shield and items. MM Link and Donald Duck (play-as "
-                    + "model mods) bring their own hands, swords, shields, items and masks. Installed Link model "
+                    + "model mods) bring their own hands, swords, shields, items and masks. Classic Link (a model mod) "
+                    + "can be picked for Young or Adult Link. Installed Link model "
                     + "mods are listed too, marked \"coming soon\": picking one is saved, and they'll show in a "
                     + "later update.", 14, MUTED, false));
 
@@ -423,11 +424,11 @@ public class LauncherActivity extends Activity {
                 SohConfig.getCVarInt(coopKey(p, "Hair"), DEFAULT_HAIR[p]), coopKey(p, "Hair"), null), cardParams());
 
         // Character models, chosen separately for Young Link and Adult Link. Young Link can be Saria,
-        // Mido or Malon (characters already in the game), or MM Link or Donald Duck (play-as models in
-        // dank.o2r); installed Link model mods are listed too.
+        // Mido or Malon (characters already in the game), or MM Link, Donald Duck or Classic Link (model mods in
+        // dank.o2r); Adult Link can be Classic Link. Installed Link model mods are listed too.
         section.addView(modelRow(p, "Young Link", "ChildModel",
-                new String[] { "saria", "mido", "malon", "mmlink", "donald" },
-                new String[] { "Saria", "Mido", "Malon", "MM Link", "Donald Duck" }, false),
+                new String[] { "saria", "mido", "malon", "mmlink", "donald", "classic" },
+                new String[] { "Saria", "Mido", "Malon", "MM Link", "Donald Duck", "Classic Link" }, false),
                 cardParams());
         // The chosen character's own colors (Saria and Mido).
         String child = SohConfig.getCVarString(coopKey(p, "ChildModel"), "");
@@ -446,7 +447,8 @@ public class LauncherActivity extends Activity {
                         hair ? HAIR_COLORS : TUNIC_COLORS, originals[i], cvar), cardParams());
             }
         }
-        section.addView(modelRow(p, "Adult Link", "AdultModel", new String[0], new String[0], true), cardParams());
+        section.addView(modelRow(p, "Adult Link", "AdultModel", new String[] { "classic" },
+                new String[] { "Classic Link" }, true), cardParams());
         return section;
     }
 

@@ -1,0 +1,23 @@
+<Skeleton Version="0" Type="Flex" LimbCount="21" DisplayListCount="21">
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_000"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_001"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_002"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_003"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_004"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_005"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_006"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_007"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_008"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_009"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_010"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_011"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_012"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_013"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_014"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_015"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_016"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_017"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_018"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_019"/>
+	<SkeletonLimb Path="objects/dank_classic_adult/gLinkAdultSkelLimb_020"/>
+</Skeleton>

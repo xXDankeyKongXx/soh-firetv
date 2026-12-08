@@ -91,6 +91,8 @@ void CouchCoop_EndSkin(PlayState* play, Player* player);
 // the model's piece, unchanged otherwise; and the model's eyes and mouth in segments 8 and 9.
 Gfx* CouchCoop_SkinDL(Gfx* dList);
 void CouchCoop_SkinFace(PlayState* play, s32 eyeIndex, s32 mouthIndex);
+// Called with each limb's joint position before it's drawn: a play-as model's own skeleton.
+void CouchCoop_SkinJoint(s32 limbIndex, Vec3f* pos);
 
 // ---- Per-player items ------------------------------------------------------------------------
 // While an extra Link updates, its own C-button and D-pad items are swapped into
