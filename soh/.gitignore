@@ -47,6 +47,7 @@ graphs/
 
 # Assets
 *.png
+!dank_assets/**/*.png
 *.jpg
 *.mdli
 *.anmi

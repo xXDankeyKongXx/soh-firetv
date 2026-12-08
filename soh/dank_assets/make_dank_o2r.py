@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Builds dank.o2r: the Quest Bag and Scooter icons and pause-menu names (from the dank-oot-mod
-art) as libultraship texture resources, so the game can use them by path like any other texture.
+art) as libultraship texture resources, so the game can use them by path like any other texture, plus the
+Majora's Mask salesman and masks converted by mm/extract_mm.sh.
 
     python3 soh/dank_assets/make_dank_o2r.py Android/app/src/main/assets/dank.o2r
 """
@@ -47,8 +48,19 @@ FILES = {
     'textures/dank_mod/gScooterItemNameENGTex': lambda: ia4(HERE / 'gScooterItemNameENGTex.ia4.png'),
 }
 
+# Majora's Mask assets (see mm/README.md): the menu icons and names, made by mm/extract_icons.py
+MM = HERE / 'mm' / 'out'
+for tex in ('gRomaniMaskIconTex', 'gPostmansMaskIconTex', 'gKafeisMaskIconTex'):
+    FILES[f'textures/dank_mod/{tex}'] = lambda t=tex: rgba32(MM / 'textures' / f'{t}.png')
+for tex in ('gRomaniMaskItemNameENGTex', 'gPostmansMaskItemNameENGTex', 'gKafeisMaskItemNameENGTex'):
+    FILES[f'textures/dank_mod/{tex}'] = lambda t=tex: ia4(MM / 'textures' / f'{t}.ia4.png')
+
 out = Path(sys.argv[1])
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for name, make in FILES.items():
         z.writestr(name, make())
+    # ...and the salesman and mask models, already resources (ZAPD + OTRExporter), stored by their path
+    for f in sorted((MM / 'objects').rglob('*')):
+        if f.is_file():
+            z.write(f, f.relative_to(MM).as_posix())
 print('wrote', out, out.stat().st_size, 'bytes')
