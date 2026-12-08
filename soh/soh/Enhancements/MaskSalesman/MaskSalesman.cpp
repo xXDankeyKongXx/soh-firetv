@@ -1,4 +1,5 @@
 #include "MaskSalesman.h"
+#include "EnDankOsn.h"
 
 #include <libultraship/bridge.h>
 #include "soh/Enhancements/QuestBag/QuestBag.h"
@@ -11,13 +12,14 @@ extern "C" {
 #include "macros.h"
 #include "functions.h"
 #include "variables.h"
+extern PlayState* gPlayState;
 }
 
 namespace {
 
 // The creative director's lines, word for word (only line and box breaks added).
 const char* kFirst = "I see you've found me again!^Make sure in your travels you&keep your eyes out for&more "
-                     "masks.^Here you may purchase any of&these ones!";
+                     "masks.^Here you may purchase any of&these ones!\x0B"; // event: the list follows
 const char* kGreet = "Greetings friend! Would you like&to buy any masks?&\x1B%gYes&No%w";
 const char* kBye = "I hope you bring joy and&happiness to everyone!";
 // Three choices; [[romani]] etc. become the price or "Sold out" (MaskSalesman_FillList).
@@ -66,6 +68,42 @@ void RegisterItemsAndMessages() {
     CreateMessage(TEXT_SALESMAN_SOLD_OUT, kSoldOut);
 }
 
+// He stands in the middle of the bridge between Kokiri Forest and Hyrule Field (Lost Woods), for Young Link, once
+// Link has met him in his shop. The bridge's ends are Link's spawn points for the two bridge entrances; he goes
+// halfway between them, on the floor, facing the Kokiri Forest end.
+void SpawnOnBridge() {
+    PlayState* play = gPlayState;
+    if (play == nullptr || play->sceneNum != SCENE_LOST_WOODS || !LINK_IS_CHILD || !MaskSalesman_HasMet() ||
+        play->setupEntranceList == nullptr || play->linkActorEntry == nullptr) {
+        return;
+    }
+    EntranceEntry forestEnd = play->setupEntranceList[gEntranceTable[ENTR_LOST_WOODS_BRIDGE_EAST_EXIT].spawn];
+    EntranceEntry fieldEnd = play->setupEntranceList[gEntranceTable[ENTR_LOST_WOODS_BRIDGE_WEST_EXIT].spawn];
+    if (forestEnd.room != play->roomCtx.curRoom.num || fieldEnd.room != forestEnd.room) {
+        return; // Link is elsewhere in the Lost Woods
+    }
+    for (Actor* a = play->actorCtx.actorLists[ACTORCAT_NPC].head; a != nullptr; a = a->next) {
+        if (a->id == gEnDankOsnId) {
+            return;
+        }
+    }
+    // linkActorEntry points into the scene's spawn list at the current spawn
+    ActorEntry* spawns = play->linkActorEntry - play->setupEntranceList[play->curSpawn].spawn;
+    Vec3s a = spawns[forestEnd.spawn].pos;
+    Vec3s b = spawns[fieldEnd.spawn].pos;
+    Vec3f mid = { (a.x + b.x) / 2.0f, (a.y + b.y) / 2.0f + 50.0f, (a.z + b.z) / 2.0f };
+    Vec3f forest = { (f32)a.x, (f32)a.y, (f32)a.z };
+    CollisionPoly* poly;
+    f32 floorY = BgCheck_EntityRaycastFloor2(play, &play->colCtx, &poly, &mid);
+    if (floorY > BGCHECK_Y_MIN) {
+        mid.y = floorY;
+    } else {
+        mid.y -= 50.0f;
+    }
+    Actor_Spawn(&play->actorCtx, play, gEnDankOsnId, mid.x, mid.y, mid.z, 0, Math_Vec3f_Yaw(&mid, &forest), 0, 0,
+                false);
+}
+
 } // namespace
 
 void MaskSalesman_FillList(CustomMessage& message) {
@@ -100,4 +138,5 @@ extern "C" void MaskSalesman_SetMet(void) {
 void MaskSalesman_RegisterHooks() {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnLoadGame>(
         [](int32_t fileNum) { RegisterItemsAndMessages(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneSpawnActors>([]() { SpawnOnBridge(); });
 }

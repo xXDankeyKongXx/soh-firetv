@@ -612,8 +612,25 @@ static ActorDBInit EnPartnerInit = {
 };
 extern "C" s16 gEnPartnerId;
 
+// dank-oot-mod: the Happy Mask Salesman on the Kokiri Forest bridge (soh/Enhancements/MaskSalesman)
+#include "soh/Enhancements/MaskSalesman/EnDankOsn.h"
+static ActorDBInit EnDankOsnInit = {
+    "En_Dank_Osn",
+    "Happy Mask Salesman (bridge)",
+    ACTORCAT_NPC,
+    (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_FRIENDLY | ACTOR_FLAG_UPDATE_CULLING_DISABLED),
+    OBJECT_GAMEPLAY_KEEP,
+    sizeof(EnDankOsn),
+    (ActorFunc)EnDankOsn_Init,
+    (ActorFunc)EnDankOsn_Destroy,
+    (ActorFunc)EnDankOsn_Update,
+    (ActorFunc)EnDankOsn_Draw,
+    nullptr,
+};
+
 void ActorDB::AddBuiltInCustomActors() {
     gEnPartnerId = ActorDB::Instance->AddEntry(EnPartnerInit).entry.id;
+    gEnDankOsnId = ActorDB::Instance->AddEntry(EnDankOsnInit).entry.id;
 }
 
 extern "C" ActorDBEntry* ActorDB_Retrieve(const int id) {

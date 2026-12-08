@@ -1,5 +1,6 @@
 #include "soh/Enhancements/QuestBag/QuestBag.h"
 #include "z_en_ossan.h"
+#include "soh/Enhancements/MaskSalesman/MaskSalesman.h"
 #include "vt.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_ossan/object_ossan.h"
@@ -733,6 +734,7 @@ void EnOssan_StartShopping(PlayState* play, EnOssan* this) {
     this->stateFlag = OSSAN_STATE_FACING_SHOPKEEPER;
 
     if (this->actor.params == OSSAN_TYPE_MASK) {
+        MaskSalesman_SetMet(); // dank-oot-mod: he'll be on the Kokiri Forest bridge from now on
         // if all masks have been sold, give the option to ask about the mask of truth
         if ((Flags_GetItemGetInf(ITEMGETINF_38)) && (Flags_GetItemGetInf(ITEMGETINF_39)) &&
             (Flags_GetItemGetInf(ITEMGETINF_3A)) && (Flags_GetItemGetInf(ITEMGETINF_3B))) {

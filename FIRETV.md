@@ -136,6 +136,22 @@ characters, shown over their head), a tunic color and a hair color. Settings are
   the D-pad does tricks (right/left tailwhips, up backflip, hold down for a no-footer). Land crooked and Link bails.
   Player 1 only.
 
+## Happy Mask Salesman on the Kokiri Forest bridge
+
+After Young Link has met the Happy Mask Salesman in his Castle Town shop (or borrowed a mask there, on older saves),
+the salesman from Majora's Mask, with his MM model, animations, face and voice, waits in the middle of the bridge
+between Kokiri Forest and Hyrule Field. He isn't there for Adult Link.
+
+- First talk: "I see you've found me again! Make sure in your travels you keep your eyes out for more masks. Here you
+  may purchase any of these ones!", then his masks. Later: "Greetings friend! Would you like to buy any masks?" with
+  Yes / No; No (or B) gets "I hope you bring joy and happiness to everyone!".
+- Masks: **Romani's Mask** 99 Rupees (wear it and talk to a cow to get milk, as after Epona's Song), the
+  **Postman's Mask** 50 and **Kafei's Mask** 50 (both for looks). Each is sold once; bought masks show "Sold out".
+- They go in Quest Bag cells 29-31, Young Link only, and can be put on C or the D-pad and worn like OoT's masks.
+- Assets: converted once from a Majora's Mask ROM and shipped in dank.o2r (`soh/dank_assets/mm`).
+- Where he stands, how the masks sit on Link's head and which laugh plays when are worked out without being seen on
+  a TV yet: play-test notes welcome.
+
 ## Voice (Alexa)
 
 Fire TV doesn't let apps add their own Alexa phrases. It does send Alexa's media commands to the app on screen,
