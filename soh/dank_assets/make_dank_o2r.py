@@ -63,4 +63,7 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in sorted((MM / 'objects').rglob('*')):
         if f.is_file():
             z.write(f, f.relative_to(MM).as_posix())
+    # ...and the salesman's voice clips, plain 16-bit mono .wav (read by SalesmanVoice.cpp, not a resource)
+    for f in sorted((MM / 'audio').glob('*.wav')):
+        z.write(f, f'audio/dank_mod/{f.name}')
 print('wrote', out, out.stat().st_size, 'bytes')

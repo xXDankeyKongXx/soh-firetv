@@ -63,6 +63,20 @@ cp -r "$RUN/Extract/objects/." "$HERE/out/objects/"
 # 4. Menu icons and names
 "$PY" -I "$HERE/extract_icons.py" "$BASEROM" "$HERE/out/textures"
 
+# 4b. His voice: NA_SE_VO_OMVO00-06 are sound-font 0 effects 445-451 (seq_0's CHAN_VO_CHVO07 / CHAN_VO_OMVO03
+#     channels: effect = sfx index - channel base + 64 x layer transpose), samples 366-372 of sample bank 0.
+#     zeldaret/mm's audio extraction writes them as 16 kHz mono .wav.
+(
+    cd "$WORK/mm"
+    make -s -C tools/audio/sampleconv
+    "$PY" tools/extract_audio.py -b extracted/n64-us/baserom -o extracted/n64-us -v n64-us --read-xml > "$WORK/audio.log"
+)
+rm -rf "$HERE/out/audio" && mkdir -p "$HERE/out/audio"
+for i in 0 1 2 3 4 5 6; do
+    cp "$WORK/mm/extracted/n64-us/assets/audio/samples/SampleBank_0/Sample$((366 + i)).half.wav" \
+        "$HERE/out/audio/salesman_omvo0$i.wav"
+done
+
 # 5. dank.o2r, and a check that what the game code uses is there
 "$PY" -I "$REPO/soh/dank_assets/make_dank_o2r.py" "$REPO/Android/app/src/main/assets/dank.o2r"
 python3 "$REPO/soh/dank_assets/check_dank_o2r.py" "$REPO/Android/app/src/main/assets/dank.o2r" \

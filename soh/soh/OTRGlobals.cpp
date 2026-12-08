@@ -84,6 +84,7 @@ Sail* Sail::Instance;
 #include "Enhancements/mods.h"
 #include "Enhancements/QuestBag/QuestBag.h"
 #include "Enhancements/MaskSalesman/MaskSalesman.h"
+#include "Enhancements/MaskSalesman/SalesmanVoice.h"
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "Enhancements/randomizer/draw.h"
 #include <libultraship/libultraship.h>
@@ -617,6 +618,8 @@ void OTRAudio_Thread() {
         for (int i = 0; i < AUDIO_FRAMES_PER_UPDATE; i++) {
             AudioMgr_CreateNextAudioBuffer(audio_buffer + i * (num_audio_samples * NUM_AUDIO_CHANNELS),
                                            num_audio_samples);
+            // dank-oot-mod: the Happy Mask Salesman's voice, over the game's audio
+            SalesmanVoice_Mix(audio_buffer + i * (num_audio_samples * NUM_AUDIO_CHANNELS), num_audio_samples);
         }
 
         AudioPlayer_Play((u8*)audio_buffer,
