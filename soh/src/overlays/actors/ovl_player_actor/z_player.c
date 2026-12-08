@@ -10893,7 +10893,12 @@ void Player_Init(Actor* thisx, PlayState* play2) {
     this->prevBoots = this->currentBoots;
     // keep masks thru loading zones
     if (CVarGetInteger(CVAR_ENHANCEMENT("PersistentMasks"), 0)) {
-        if (INV_CONTENT(ITEM_TRADE_CHILD) == ITEM_SOLD_OUT) {
+        if (gSaveContext.ship.maskMemory >= PLAYER_MASK_ROMANI) {
+            // dank-oot-mod masks: not trade items (the Quest Bag holds them), Young Link only
+            if (!LINK_IS_CHILD) {
+                gSaveContext.ship.maskMemory = PLAYER_MASK_NONE;
+            }
+        } else if (INV_CONTENT(ITEM_TRADE_CHILD) == ITEM_SOLD_OUT) {
             gSaveContext.ship.maskMemory = PLAYER_MASK_NONE;
         }
         this->currentMask = gSaveContext.ship.maskMemory;
